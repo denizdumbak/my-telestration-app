@@ -1,4 +1,5 @@
 import { S } from "../core/state";
+import { C } from "../code/store";
 import { defaults, FONTS, GROUND_DEFAULT, SWATCHES, TYPE_NAMES } from "../core/constants";
 import { col } from "../core/color";
 import { deleteSelection, duplicate, moveLayer, ringOp, ringSw, select, selected } from "../core/model";
@@ -78,6 +79,17 @@ function textBox(t: Target) {
   ta.addEventListener("input", (e) => setProp("text", (e.target as HTMLTextAreaElement).value, true));
   ta.addEventListener("change", () => { propSnapTaken = false; buildLayers(); });
   return ta;
+}
+/** Etiket metnini kadrodan doldurur: "(9) Ad Soyad". Kadro boşsa gösterilmez. */
+function rosterPick() {
+  if (!C.st.roster.length) return null;
+  const s = el("select", { "aria-label": "Kadrodan oyuncu seç", id: "rosterPick" }, [el("option", { value: "", text: "Oyuncu seç…" }), ...[...C.st.roster].sort((a, b) => (a.team === b.team ? a.no - b.no : a.team < b.team ? -1 : 1)).map((p) => el("option", { value: p.id, text: `${p.team} · ${p.no}${p.name ? " " + p.name : ""}` }))]);
+  s.addEventListener("change", (e) => {
+    const p = C.st.roster.find((x) => x.id === (e.target as HTMLSelectElement).value); if (!p) return;
+    const txt = `(${p.no})${p.name ? " " + p.name : ""}`; setProp("text", txt); const ta = document.getElementById("textInput") as HTMLTextAreaElement | null; if (ta) ta.value = txt;
+    propSnapTaken = false; buildLayers();
+  });
+  return s;
 }
 function fontSel(t: Target) {
   const s = el("select", { "aria-label": "Yazı tipi" });
@@ -185,7 +197,7 @@ export function buildProps() {
       F.push(field("Çizgi", seg(t, "dashed", [[false, "Düz"], [true, "Kesikli"]])));
     } else if (type === "label") {
       F.push(field("Stil", seg(t, "style", [["underline", "Altı çizgili"], ["box", "Koyu kutu"]])));
-      if (!multi) F.push(field("Metin", textBox(t)));
+      if (!multi) { F.push(field("Metin", textBox(t))); const rp = rosterPick(); if (rp) F.push(field("Kadrodan", rp)); }
       F.push(field("Yazı rengi", swatches(t, "color")));
       if (t.style === "box") F.push(field("Kutu rengi", swatches(t, "boxColor")));
       const [r, out] = range(t, "size", 8, 48, 1, px); F.push(field("Boyut", r, out));

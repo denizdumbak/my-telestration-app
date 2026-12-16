@@ -1,13 +1,14 @@
 import type { Obj, Teams } from "../core/types";
 import type { CalibData } from "../core/calib";
+import type { CodeState } from "../code/model";
 
 export const APP_ID = "taktik-alan-cizici";
-/** Dosya şeması sürümü. 2: görüntü projesi, 3: video + duraklar (v2.0), 4: aralık çizimleri + anahtar kareler (v2.2), 5: saha kalibrasyonu + ölçüm çizimleri (v2.4). Alanı olmayan eski dosyalar şema 2/3 sayılır ve açılırken yükseltilir. */
-export const SCHEMA_VERSION = 5;
+/** Dosya şeması sürümü. 2: görüntü projesi, 3: video + duraklar (v2.0), 4: aralık çizimleri + anahtar kareler (v2.2), 5: saha kalibrasyonu + ölçüm çizimleri (v2.4), 6: kodlama: düğme şablonu, etiketler, kadro, olaylar (v2.5). Alanı olmayan eski dosyalar şema 2/3 sayılır ve açılırken yükseltilir. */
+export const SCHEMA_VERSION = 6;
 
 export interface StopData { t: number; hold: number; anim: boolean; objects: Obj[] }
-export interface ImageProject { app: typeof APP_ID; v: 2; schemaVersion: number; W: number; H: number; image: string | null; teams: Teams; objects: Obj[]; seq: number; sens: number; calib?: CalibData }
-export interface VideoProject { app: typeof APP_ID; v: 3; schemaVersion: number; mode: "video"; range?: Obj[]; calib?: CalibData; videoName: string; W: number; H: number; teams: Teams; seq: number; sens: number; stops: StopData[] }
+export interface ImageProject { app: typeof APP_ID; v: 2; schemaVersion: number; W: number; H: number; image: string | null; teams: Teams; objects: Obj[]; seq: number; sens: number; calib?: CalibData; code?: CodeState }
+export interface VideoProject { app: typeof APP_ID; v: 3; schemaVersion: number; mode: "video"; range?: Obj[]; calib?: CalibData; code?: CodeState; videoName: string; W: number; H: number; teams: Teams; seq: number; sens: number; stops: StopData[] }
 export type ProjectFile = (Partial<ImageProject> & { mode?: undefined; app: string }) | (Partial<VideoProject> & { mode: "video"; app: string });
 
 export const serializeImageProject = (p: Omit<ImageProject, "app" | "v" | "schemaVersion">): string => JSON.stringify({ app: APP_ID, v: 2, schemaVersion: SCHEMA_VERSION, ...p });

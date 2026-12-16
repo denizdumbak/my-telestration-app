@@ -8,6 +8,7 @@ import { stopEngine } from "../video/engine";
 import { $ } from "./dom";
 import { placeAll, setDock } from "./docks";
 import { renderTimelineLayout, updateTimeline } from "../video/timeline";
+import { emitCode } from "../code/store";
 
 export interface LayoutPrefs { rightW: number; tlH: number; right: boolean; tl: boolean; toolbar: boolean; tab: string }
 export const PREF_LAYOUT = "tac-layout", PREF_FOCUS = "tac-focus";
@@ -103,8 +104,9 @@ export function setMode(m: "code" | "draw" | "present") {
   stopEngine(); S.mode = m; document.body.dataset.mode = m;
   document.querySelectorAll<HTMLElement>(".modes [role=tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.mode === m)));
   const scr = $("modeScreen"), info = MODE_INFO[m];
-  scr.hidden = m === "draw";
-  if (info) $("modeSoon").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${info.icon}</svg><strong>${info.title} modu</strong><span class="tag">Yakında · Faz 3</span><p>${info.text}</p><p>Çizmeye devam etmek için üstten <b>Çiz</b> sekmesine dön.</p>`;
+  scr.hidden = m !== "present";
+  if (m === "code") { showTab("code"); emitCode(false); } else if (S.mode !== "draw" || m === "draw") emitCode(false);
+  if (info && m === "present") $("modeSoon").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${info.icon}</svg><strong>${info.title} modu</strong><span class="tag">Yakında · Faz 3</span><p>${info.text}</p><p>Çizmeye devam etmek için üstten <b>Çiz</b> sekmesine dön.</p>`;
   if (m === "draw") requestAnimationFrame(() => { fitCanvas(); render(); });
 }
 function initModes() {

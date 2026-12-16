@@ -203,7 +203,7 @@ test("v4 projesi (kalibrasyonsuz, eski şema) açılır; kalibrasyonlu proje kay
   await page.keyboard.press("Control+s");
   await expect.poll(() => page.evaluate(() => (window as any).__fs.writes)).toBeGreaterThan(0); // eslint-disable-line @typescript-eslint/no-explicit-any
   const saved = JSON.parse(await page.evaluate(() => (window as any).__fs.text)); // eslint-disable-line @typescript-eslint/no-explicit-any
-  expect(saved.schemaVersion).toBe(5); expect(saved.calib.keys).toHaveLength(1); expect(saved.calib.keys[0].pts.length).toBe(CAL_IDS.length);
+  expect(saved.schemaVersion).toBe(6); expect(saved.calib.keys).toHaveLength(1); expect(saved.calib.keys[0].pts.length).toBe(CAL_IDS.length);
   expect(saved.objects.map((o: any) => o.type).sort()).toEqual(["dist", "grid", "lens"]); // eslint-disable-line @typescript-eslint/no-explicit-any
   // temizle ve yeniden aç: kalibrasyon noktalardan çözülür, ölçüm aynı değeri verir
   await page.evaluate(() => { const t = (window as any).__tac; t.state.calib = null; t.state.objects = []; }); // eslint-disable-line @typescript-eslint/no-explicit-any

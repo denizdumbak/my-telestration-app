@@ -1,5 +1,6 @@
 import "./styles/main.css";
 import "./styles/layout.css";
+import "./styles/code.css";
 import { S, setObjects } from "./core/state";
 import { SAMPLE_PLAYERS } from "./core/constants";
 import { fitCanvas } from "./core/canvas";
@@ -21,8 +22,11 @@ import { initLoader, openExternal, openMediaDialog, sampleImage, setImage } from
 import { $ } from "./ui/dom";
 import { toast } from "./ui/toast";
 import { exportPng } from "./export/png";
-import { markDirty, openProject, openProjectDialog, saveProject } from "./export/project-io";
+import { markDirty, openProject, openProjectDialog, projectData, saveProject } from "./export/project-io";
 import { initTimeline } from "./video/timeline";
+import { initCodePanel } from "./code/panel";
+import { initEventRows } from "./code/rows";
+import { C } from "./code/store";
 import { initDrawKind } from "./video/draw-kind";
 import { frameMaskStats } from "./render/frame-mask";
 import { setPlatform, platform } from "./platform";
@@ -79,7 +83,7 @@ function boot() {
   ]));
   $("modalClose").addEventListener("click", () => ($("modal").hidden = true));
 
-  initPanel(); initPointer(); initKeyboard(); initLoader(); initTimeline(); initDrawKind(); initDocks(); initLayout();
+  initPanel(); initPointer(); initKeyboard(); initLoader(); initTimeline(); initDrawKind(); initCodePanel(); initEventRows(); initDocks(); initLayout();
   window.addEventListener("resize", () => { fitCanvas(); render(); });
 
   buildTools(); syncTeams();
@@ -101,6 +105,6 @@ function boot() {
     void document.fonts.ready.then(() => { render(); placeAll(); });
   }
   // test ve hata ayıklama için küçük, salt okunur bir tanılama kancası
-  (window as unknown as { __tac?: unknown }).__tac = { state: S, setObjects, markDirty, video, frameMaskStats, openProject, drawPlayFrame, geo: { ringR, calAt, commitKey, toImage, toPitch, templatePoints }, measure: { measureDist, measureAngle, measureArea } };
+  (window as unknown as { __tac?: unknown }).__tac = { state: S, code: C, projectData, setObjects, markDirty, video, frameMaskStats, openProject, drawPlayFrame, geo: { ringR, calAt, commitKey, toImage, toPitch, templatePoints }, measure: { measureDist, measureAngle, measureArea } };
 }
 boot();

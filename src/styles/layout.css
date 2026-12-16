@@ -140,7 +140,7 @@ body.resizing iframe, body.resizing canvas { pointer-events: none; }
 .tl-rows { display: flex; flex-direction: column; }
 .tl-rows .tl-row:hover .tl-lbl, .tl-rows .tl-row:hover .tl-lane { background-color: rgba(255, 255, 255, .03); }
 .tl-rows .tl-row.on .tl-lbl { color: var(--fg); background: #1c2a2b; }
-.tl-foot { position: sticky; bottom: 0; z-index: 4; margin-top: auto; background: var(--bg1); border-top: 1px solid var(--line); }
+.tl-foot { position: relative; z-index: 4; background: var(--bg1); border-top: 1px solid var(--line); }
 .tl-events .tl-lane { background: repeating-linear-gradient(90deg, transparent 0 11px, rgba(255, 255, 255, .02) 11px 12px); }
 .tl-empty { position: sticky; left: calc(var(--lbl-w) + 12px); display: inline-block; font-size: 11px; color: #5d636d; line-height: calc(var(--row-h) - 1px); padding-left: 10px; white-space: nowrap; }
 .tl-rows .tl-empty { display: block; padding: 10px 12px; line-height: 1.4; white-space: normal; left: 0; }

@@ -15,6 +15,7 @@ import { markDirty, updateProjName } from "../export/project-io";
 import { captureFrame, fmtT, seekTo, video } from "./element";
 import { previewStop, stopEngine } from "./engine";
 import { resetTimelineZoom, updateTimeline } from "./timeline";
+import { replaceState } from "../code/store";
 import type { Obj, Stop } from "../core/types";
 import type { ProjectFile } from "../export/project-format";
 
@@ -47,11 +48,12 @@ export function loadVideo(f: VideoSource) {
     S.img = video; S.imgData = null; S.isSample = false; S.maskCanvas = null; S.maskPreview = null;
     $("badge").hidden = true; $("dockBottom").hidden = false; setDock("dockBottom", true);
     S.stops = []; S.activeStop = null; S.rangeObjs = []; setObjects([]); S.undoStack = []; S.redoStack = []; S.selIds = new Set(); S.draftArea = null; S.linkStart = null;
+    replaceState(null);
     if (!S.pendingVideoProject) { S.projHandle = null; S.projFile = ""; S.dirty = false; updateProjName(); }
     await seekTo(0); resetTimelineZoom();
     let restored = false;
     clearCalib();
-    if (S.pendingVideoProject) { const d = S.pendingVideoProject as ProjectFile; S.pendingVideoProject = null; await restoreStops(d); loadCalib(d.calib); restored = true; }
+    if (S.pendingVideoProject) { const d = S.pendingVideoProject as ProjectFile; S.pendingVideoProject = null; await restoreStops(d); loadCalib(d.calib); replaceState(d.code || null); restored = true; }
     setTool(S.tool); renderAll(); updateTimeline(); buildStopBox(); placeAll();
     toast(restored ? `Proje duraklarıyla açıldı (${S.stops.length} durak)` : "Video yüklendi. Çizmek istediğin karede dur ve çizmeye başla");
   };

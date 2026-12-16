@@ -92,7 +92,7 @@ Dosya açma/kaydetme, indirme/dışa aktarma, tercih saklama, "açılışta dosy
 - Nesne tipi (`Obj`) gevşek tiplidir (türe göre değişen alanlar); sıkı birleşik tipler sonraki işlerden biri.
 - MP4 dışa aktarma Chromium tabanlı tarayıcı ister; WebCodecs yoksa gerçek zamanlı kayda (MediaRecorder) düşer. Google Fonts çevrimiçi yüklenir; çevrimdışıyken yedek yazı tipleri kullanılır.
 
-## Masaüstü uygulaması (Electron, v2.4.0)
+## Masaüstü uygulaması (Electron, v2.5.0)
 
 Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana süreç, preload, menü, ayarlar, güncelleyici).
 
@@ -109,3 +109,10 @@ Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana sür
 - Kalibrasyon varsa halka/spot/görüş/şekil/alan metre cinsinden saha düzleminde çizilir; yoksa eski davranış.
 - Ölçüm grubu: Mesafe (D), Açı (W), Alan (Y), Büyüteç (Z), Saha ızgarası (Q: 18 bölge, 5 koridor, üçte bir).
 - Proje şeması v5 (`calib`); v4 dosyaları açılır.
+
+## Kodlama (v2.5.0, Faz 3a)
+- **Kodla** sekmesi: sağdaki *Kod* panelinde düzenlenebilir kod düğmeleri (ad, renk, kısayol tuşu, ön/arka süre, anlık ya da aç/kapat). Basış ön/arka süreli olay üretir; aç/kapat kodlarda ikinci basış aralığı kapatır. Hazır futbol şablonu gelir (Pres, Top kaybı, Top kazanımı, Şut, Korner, Serbest vuruş, Geçiş H→S / S→H, Duran top, Gol). Boşluk: oynat/durdur, ←/→: kare, Delete: seçili olayı sil, Esc: seçimi bırak.
+- **Etiketler** (Sonuç, Bölge, Koridor, kendi grupların) ve **kadro** (iki takım: numara, isim, pozisyon). Etiket ve oyuncu seçimi seçili olaya, olay seçili değilse sonraki olaya uygulanır. Yazı etiketinin metni *Kadrodan* seçilebilir.
+- **Zaman çizelgesi**: her kod ayrı satır; olay sürüklenir, kenarlardan boyutlanır, tıklayınca o ana gidilir. **Süzgeç**: kod, oyuncu, etiket (grup içinde "ya da", gruplar arasında "ve"). Veri sayımı: kod × oyuncu.
+- **Dosyalar**: olaylar CSV (UTF-8, virgül), Sportscode/LongoMatch uyumlu XML (`<instance>` start/end/code/label), kod şablonu JSON; hepsi içe de aktarılır. Proje şeması **v6** (`code`: şablon, etiketler, kadro, olaylar); v2–v5 projeler açılır.
+- Test: `npm test` (Vitest), `npm run test:e2e` (Playwright, kodlama testleri `tests/e2e/code.spec.ts`; 30 sn'lik video `scripts/make-fixture-30.sh`).

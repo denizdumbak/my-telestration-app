@@ -42,3 +42,19 @@ describe("proje şeması sürümü (v2.2)", () => {
     expect(() => migrateProject({ app: "taktik-alan-cizici", schemaVersion: SCHEMA_VERSION + 1 })).toThrow("newer-version");
   });
 });
+
+import { newCodeState, press } from "../code/model";
+describe("proje şeması v6 (v2.5, kodlama)", () => {
+  const teams = { A: "#fff", B: "#000" };
+  it("kod durumu (şablon, kadro, olaylar) gidiş-dönüş yapar", () => {
+    const code = newCodeState(); code.roster.push({ id: "A9", team: "A", no: 9, name: "Ali", pos: "ST" });
+    press(code, code.buttons[3], 12, 100, { tags: ["Başarılı"], players: ["A9"] });
+    const d = parseProject(serializeVideoProject({ videoName: "a.mp4", W: 640, H: 360, teams, seq: 2, sens: 50, stops: [], code })) as unknown as { code: typeof code; schemaVersion: number };
+    expect(d.schemaVersion).toBe(6); expect(d.code).toEqual(code);
+  });
+  it("v5 projesi (kodlama alanı yok) açılır ve v6'ya yükseltilir", () => {
+    const v5 = JSON.stringify({ app: "taktik-alan-cizici", v: 3, schemaVersion: 5, mode: "video", videoName: "x.mp4", W: 640, H: 360, teams, seq: 3, sens: 50, range: [], stops: [], calib: null });
+    const d = parseProject(v5) as unknown as { code?: unknown; schemaVersion: number; stops: unknown[] };
+    expect(d.schemaVersion).toBe(6); expect(d.code).toBeUndefined(); expect(d.stops).toEqual([]);
+  });
+});

@@ -182,7 +182,7 @@ test("proje: eski (şema alanı olmayan) dosyalar açılır; yeni dosya schemaVe
   await page.keyboard.press("Control+s");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __fs: { writes: number } }).__fs.writes)).toBeGreaterThan(0);
   const saved = JSON.parse(await page.evaluate(() => (window as unknown as { __fs: { text: string } }).__fs.text));
-  expect(saved.schemaVersion).toBe(5); expect(saved.range).toHaveLength(1); expect(saved.range[0].kf).toHaveLength(2); expect(saved.stops).toHaveLength(1);
+  expect(saved.schemaVersion).toBe(6); expect(saved.range).toHaveLength(1); expect(saved.range[0].kf).toHaveLength(2); expect(saved.stops).toHaveLength(1);
   // sil, sonra aynı dosyayı aç: aralık çizimi ve anahtar kareler geri gelir
   await page.keyboard.press("Delete"); expect(await rangeObjs(page)).toHaveLength(0);
   await page.keyboard.press("Control+o");

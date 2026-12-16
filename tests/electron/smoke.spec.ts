@@ -134,3 +134,31 @@ test("8. sürükle-bırak: yerel dosya yolundan video açılır; yolu olmayan sa
     expect(L.errors).toEqual([]);
   } finally { await L.close(); }
 });
+
+test("9. kodlama (Faz 3a): kısayolla olay kaydı, proje kaydı ve yeniden açılış, CSV dışa aktarma diske yazılır", async () => {
+  const L = await launch(); const dir = tmp(); const proj = path.join(dir, "kod.tac"), csv = path.join(dir, "olaylar.csv");
+  const FIX30 = path.resolve(process.cwd(), "tests/fixtures/pitch30.mp4");
+  try {
+    const { page, app } = L;
+    await stubDialogs(app, { open: [FIX30], save: [proj, csv] });
+    await menuCmd(app, "Görüntü / video aç…");
+    await page.waitForFunction(() => document.body.classList.contains("vmode"), null, { timeout: 20_000 });
+    await page.click(".modes [data-mode=code]");
+    const ev = () => page.evaluate(() => (window as unknown as { __tac: { code: { st: { events: { cat: string; t0: number; t1: number }[] } } } }).__tac.code.st.events);
+    await page.evaluate(() => { (window as unknown as { __tac: { video: HTMLVideoElement } }).__tac.video.currentTime = 10; }); await page.waitForTimeout(400);
+    await page.keyboard.press("4"); await page.keyboard.press("0");            // şut, gol
+    let e = await ev(); expect(e.map((x) => x.cat)).toEqual(["sut", "gol"]); expect(e[0].t0).toBeCloseTo(2, 1); expect(e[0].t1).toBeCloseTo(14, 1);
+    await expect(page.locator(".ev-row[data-cat=sut] .ev-bar")).toHaveCount(1);
+    await page.keyboard.press("Control+s"); await expect.poll(() => fs.existsSync(proj)).toBe(true);
+    const saved = JSON.parse(fs.readFileSync(proj, "utf8")); expect(saved.schemaVersion).toBe(6); expect(saved.code.events).toHaveLength(2);
+    // CSV: panelden dışa aktar → yerel kayıt penceresi → diske yazılır
+    await page.click('summary:has-text("İçe / dışa aktar")'); await page.click("#expCsv");
+    await expect.poll(() => fs.existsSync(csv) && fs.statSync(csv).size, { timeout: 15_000 }).toBeGreaterThan(40);
+    expect(fs.readFileSync(csv, "utf8")).toContain("Şut");
+    // olayları sil, projeyi aç: geri gelir
+    await page.evaluate(() => { (window as unknown as { __tac: { code: { st: { events: unknown[] } } } }).__tac.code.st.events.length = 0; });
+    await stubDialogs(app, { open: [proj] }); await page.keyboard.press("Control+o");
+    await expect.poll(async () => (await ev()).length, { timeout: 20_000 }).toBe(2);
+    expect(L.errors).toEqual([]);
+  } finally { await L.close(); }
+});

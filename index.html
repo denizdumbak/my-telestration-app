@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&family=Oswald:wght@500;700&family=Roboto+Condensed:wght@500;700&family=Bebas+Neue&family=JetBrains+Mono:wght@500&display=swap">
 </head>
 <body>
+<input id="codeImport" type="file" accept=".csv,.xml,.json,text/csv,text/xml,application/json" class="sr-file" tabindex="-1" aria-label="Olay ya da şablon dosyası içe aktar">
 <input id="file" type="file" accept="image/*,video/*" class="sr-file" tabindex="-1" aria-label="Görüntü ya da video yükle">
 
 <!-- ================= yeni arayüz: pro analiz düzeni ================= -->
@@ -103,9 +104,7 @@
                 <div class="tl-lane ph" id="vTrack" aria-label="Video zaman çizelgesi"><div class="fill" id="vFill"></div><div id="vMarkers"></div><div class="head" id="vHead"></div></div></div>
             </div>
             <div class="tl-rows" id="tlRows"></div>
-            <div class="tl-foot">
-              <div class="tl-row tl-events"><div class="tl-lbl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M5 5h11l-2 4 2 4H5"/></svg><span>Olay kodları</span></div><div class="tl-lane ph" id="tlEvents"><span class="tl-empty">Kodla modunda burada olaylar görünecek</span></div></div>
-            </div>
+            <div class="tl-foot" id="tlEvents"><div id="tlEvRows"></div></div>
           </div>
         </div>
       </section>
@@ -146,7 +145,7 @@
         </section>
       </div>
       <div class="tabbody" id="tab-code" role="tabpanel" data-tab="code" hidden>
-        <div class="soon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M5 5h11l-2 4 2 4H5"/></svg><strong>Kodlama paneli</strong><p>Olay düğmeleri (pas, şut, top kaybı…), etiketler ve notlar burada olacak. Kodla modu ve olay satırıyla birlikte Faz 3'te gelir.</p></div>
+        <div class="codepanel" id="codePanel"></div>
       </div>
       <div class="tabbody" id="tab-clips" role="tabpanel" data-tab="clips" hidden>
         <div class="soon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><strong>Klipler ve oynatma listeleri</strong><p>Kodlanan anlardan klip çıkarma, oynatma listesi ve sunum sırası burada olacak. Faz 3'te gelir.</p></div>
