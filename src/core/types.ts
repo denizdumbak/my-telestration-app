@@ -28,7 +28,7 @@ export interface Drag {
   kind: string;
   start?: Pt; cur?: Pt; additive?: boolean;
   last?: Pt; moved?: boolean;
-  create?: boolean; focus?: boolean; i?: number;
+  create?: boolean; focus?: boolean; i?: number; tracked?: boolean;
 }
 
 export interface Handle { k: string; p: Pt; i?: number; mid?: boolean; plus?: boolean; cross?: boolean }

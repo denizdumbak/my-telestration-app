@@ -18,6 +18,9 @@ export function ensureAudio() {
   } catch (_) { audioCtx = null; audioDest = null; }
 }
 
+/** Şu an ekranda gösterilen kaynak zamanı: aktif durağın karesi ya da videonun konumu. */
+export const curTime = () => (S.activeStop ? S.activeStop.t : video.currentTime);
+
 export const fmtT = (t: number) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), sec = t - m * 60; return `${String(m).padStart(2, "0")}:${sec.toFixed(1).padStart(4, "0")}`; };
 
 export function seekTo(t: number): Promise<void> {

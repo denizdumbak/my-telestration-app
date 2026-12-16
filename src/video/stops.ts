@@ -41,7 +41,7 @@ export function loadVideo(f: File) {
     S.videoMode = true; document.body.classList.add("vmode");
     S.img = video; S.imgData = null; S.isSample = false; S.maskCanvas = null; S.maskPreview = null;
     $("badge").hidden = true; $("dockBottom").hidden = false; setDock("dockBottom", true);
-    S.stops = []; S.activeStop = null; setObjects([]); S.undoStack = []; S.redoStack = []; S.selIds = new Set(); S.draftArea = null; S.linkStart = null;
+    S.stops = []; S.activeStop = null; S.rangeObjs = []; setObjects([]); S.undoStack = []; S.redoStack = []; S.selIds = new Set(); S.draftArea = null; S.linkStart = null;
     if (!S.pendingVideoProject) { S.projHandle = null; S.projFile = ""; S.dirty = false; updateProjName(); }
     await seekTo(0); resetTimelineZoom();
     let restored = false;
@@ -52,19 +52,19 @@ export function loadVideo(f: File) {
   video.onerror = () => toast("Video açılamadı. MP4 ya da WebM dosyası dene");
 }
 export function leaveVideoMode() {
-  stopEngine(); exitStop(); S.videoMode = false; S.stops = []; S.activeStop = null; video.pause();
+  stopEngine(); exitStop(); S.videoMode = false; S.stops = []; S.activeStop = null; S.rangeObjs = []; setObjects([]); video.pause();
   document.body.classList.remove("vmode"); $("dockBottom").hidden = true; buildStopBox(); updateTimeline();
 }
 export async function restoreStops(d: ProjectFile) {
-  S.stops = [];
+  S.stops = []; S.activeStop = null; S.rangeObjs = ((d as { range?: Obj[] }).range || []).map((o) => ({ ...o }));
   for (const s of (d as { stops?: { t: number; hold?: number; anim?: boolean; objects?: Obj[] }[] }).stops || []) {
     await seekTo(s.t);
     S.stops.push(makeStop(s.t, captureFrame(), { hold: s.hold != null ? s.hold : 5, anim: s.anim !== false, objects: s.objects || [] }));
   }
   S.teams = d.teams || S.teams; syncTeams();
-  const maxId = S.stops.reduce((m, s) => s.objects.reduce((mm, o) => Math.max(mm, o.id + 1), m), 1);
+  const maxId = [...S.stops.map((s) => s.objects), S.rangeObjs].reduce((m, list) => list.reduce((mm, o) => Math.max(mm, o.id + 1), m), 1);
   S.seq = Math.max(S.seq, d.seq || 1, maxId);
-  S.img = video; S.maskCanvas = null; S.maskPreview = null; S.activeStop = null; setObjects([]);
+  S.img = video; S.maskCanvas = null; S.maskPreview = null; S.activeStop = null; setObjects(S.rangeObjs);
   await seekTo(0);
 }
 
@@ -82,7 +82,7 @@ export function enterStop(s: Stop) {
 export function exitStop() {
   if (!S.activeStop) return;
   if (S.draftArea != null) finishArea(); commitStop();
-  S.activeStop = null; setObjects([]); S.img = video; S.maskCanvas = null; S.maskPreview = null;
+  S.activeStop = null; setObjects(S.rangeObjs); S.img = video; S.maskCanvas = null; S.maskPreview = null;
   S.undoStack = []; S.redoStack = []; S.selIds = new Set(); S.draftArea = null; S.linkStart = null;
   $("hint").textContent = hintText(S.tool);
   buildStopBox();
@@ -101,7 +101,7 @@ export function addStop(): Stop | null {
 }
 export function deleteStop(s: Stop) {
   stopEngine();
-  if (S.activeStop === s) { S.activeStop = null; setObjects([]); S.img = video; S.maskCanvas = null; S.maskPreview = null; S.selIds = new Set(); S.undoStack = []; S.redoStack = []; }
+  if (S.activeStop === s) { S.activeStop = null; setObjects(S.rangeObjs); S.img = video; S.maskCanvas = null; S.maskPreview = null; S.selIds = new Set(); S.undoStack = []; S.redoStack = []; }
   S.stops = S.stops.filter((x) => x !== s); markDirty();
   $("hint").textContent = hintText(S.tool);
   renderAll(); updateTimeline(); buildStopBox(); toast("Durak silindi");

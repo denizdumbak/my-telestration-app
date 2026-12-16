@@ -4,6 +4,10 @@
 import { S } from "../core/state";
 import { FPS, TOL } from "../core/constants";
 import { select } from "../core/model";
+import { MIN_LEN, isRange } from "../core/range";
+import { applyKeyframes, kfSel, keysOf, moveKey, shiftKeys, trackable, type Kf } from "../core/track";
+import { snap } from "../core/history";
+import { markDirty } from "../export/project-io";
 import { objInterval, rulerStep, sliderFromZoom, zoomFromSlider } from "../core/intervals";
 import { onSceneChange } from "../core/hooks";
 import { render, renderAll } from "../render/overlay";
@@ -14,6 +18,7 @@ import { $ } from "../ui/dom";
 import { fmtT, video } from "./element";
 import { startEngine, stopEngine } from "./engine";
 import { addStop, enterStop, exitStop, stepFrame } from "./stops";
+import { seekTo } from "./element";
 import { exportVideo, cancelExport } from "./export-webcodecs";
 import type { Obj, Stop } from "../core/types";
 export { objInterval };
@@ -58,8 +63,9 @@ function setZoom(z: number, anchorX?: number) {
 
 // ---------- satırlar ----------
 function sceneRows(d: number) {
-  const rows: { o: Obj; stop: Stop | null; iv: [number, number] }[] = [];
+  const rows: { o: Obj; stop: Stop | null; iv: [number, number]; range?: boolean }[] = [];
   if (S.videoMode) {
+    [...S.rangeObjs].reverse().forEach((o) => rows.push({ o, stop: null, iv: objInterval(o, null, d), range: true }));
     [...S.stops].sort((a, b) => a.t - b.t).forEach((s) => { const list = s === S.activeStop ? S.objects : s.objects; [...list].reverse().forEach((o) => rows.push({ o, stop: s, iv: objInterval(o, s, d) })); });
   } else [...S.objects].reverse().forEach((o) => rows.push({ o, stop: null, iv: [0, 1] }));
   return rows;
@@ -75,27 +81,111 @@ function buildMarkers() {
     box.append(b);
   });
 }
+
+// ---------- aralık çubukları: kenarlardan sürükleyerek aralığı ayarla, elmaslarla anahtar kareleri taşı ----------
+let barDrag = false;
+/** Aralık çizimini düzenlerken durak bağlamında olunmaz: durak kapatılır, aralık çizimleri düzenlenebilir olur. */
+function ensureRangeCtx() { stopEngine(); if (S.activeStop) exitStop(); }
+/** Süreyi video karesine (1/FPS) yuvarlar. */
+const snapT = (t: number) => Math.round(t * FPS) / FPS;
+/** Zaman çizelgesinde bir aralık çizimini seçer; o an görünmüyorsa oynatma kafasını aralığa taşır. */
+export async function pickRange(o: Obj, e?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) {
+  ensureRangeCtx(); if (S.tool !== "select") setTool("select");
+  const t = video.currentTime;
+  if (isRange(o) && (t < o.t0 || t > o.t1)) await seekTo(Math.min(o.t1, Math.max(o.t0, t)));
+  select(o.id, !!(e && (e.ctrlKey || e.metaKey || e.shiftKey))); kfSel.o = kfSel.k = null; renderAll(); updateTimeline(true);
+}
+/** Anahtar kare zamanına gider (aralık bağlamında kalır). */
+async function seekRange(t: number) { ensureRangeCtx(); await seekTo(t); renderAll(); updateTimeline(); }
+
+function startBarDrag(e: PointerEvent, o: Obj, bar: HTMLElement) {
+  if (e.button !== 0 || !S.videoMode) return;
+  const target = e.target as HTMLElement, mode = target.classList.contains("l") ? "l" : target.classList.contains("r") ? "r" : "move";
+  e.preventDefault();
+  barDrag = true;                    // bağlam değişimi satırları yeniden kurmasın (sürüklenen düğüm kopmasın)
+  ensureRangeCtx();
+  const lane = bar.parentElement as HTMLElement, rect = lane.getBoundingClientRect(), d = video.duration || 0, x0 = e.clientX;
+  const t0 = o.t0, t1 = o.t1; let moved = false, took = false;
+  if (video.currentTime < o.t0 || video.currentTime > o.t1) video.currentTime = Math.min(o.t1, Math.max(o.t0, video.currentTime));   // görünmeyen çizim seçilemez: kafa aralığa gelir
+  select(o.id, e.ctrlKey || e.metaKey || e.shiftKey); if (S.tool !== "select") setTool("select");
+  bar.setPointerCapture(e.pointerId);
+  const sync = () => { bar.style.left = (o.t0 / d) * 100 + "%"; bar.style.width = Math.max(0.3, ((o.t1 - o.t0) / d) * 100) + "%"; };
+  const onMove = (ev: PointerEvent) => {
+    const dt = ((ev.clientX - x0) / rect.width) * d;
+    if (!moved && Math.abs(ev.clientX - x0) < 3) return;
+    if (!took) { snap(); took = true; } moved = true;
+    if (mode === "l") o.t0 = snapT(Math.max(0, Math.min(t1 - MIN_LEN, t0 + dt)));
+    else if (mode === "r") o.t1 = snapT(Math.min(d, Math.max(t0 + MIN_LEN, t1 + dt)));
+    else {
+      const len = t1 - t0, ns = snapT(Math.max(0, Math.min(d - len, t0 + dt))), before = o.t0;
+      o.t0 = ns; o.t1 = ns + len; shiftKeys(o, o.t0 - before);
+    }
+    bar.title = `${describe(o)}: ${fmtT(o.t0)} – ${fmtT(o.t1)}`; sync(); render();
+  };
+  const onUp = () => {
+    bar.removeEventListener("pointermove", onMove); bar.removeEventListener("pointerup", onUp); bar.removeEventListener("pointercancel", onUp);
+    barDrag = false; if (moved) markDirty();
+    renderAll(); updateTimeline();
+  };
+  bar.addEventListener("pointermove", onMove); bar.addEventListener("pointerup", onUp); bar.addEventListener("pointercancel", onUp);
+  renderAll();
+}
+function keyDiamond(o: Obj, k: Kf, d: number): HTMLElement {
+  const b = document.createElement("button"); b.type = "button"; b.className = "kf" + (kfSel.k === k ? " on" : "");
+  b.style.left = (d ? (k.t / d) * 100 : 0) + "%"; b.title = `Anahtar kare ${fmtT(k.t)} · sürükle: zamanı değiştir · Del: sil · tıkla: o kareye git`;
+  b.setAttribute("aria-label", b.title); b.dataset.t = k.t.toFixed(3);
+  b.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return; e.stopPropagation(); e.preventDefault();
+    barDrag = true;
+    ensureRangeCtx(); select(o.id); kfSel.o = o; kfSel.k = k;
+    const lane = b.parentElement as HTMLElement, rect = lane.getBoundingClientRect(), x0 = e.clientX, t0 = k.t; let moved = false;
+    lane.querySelectorAll(".kf.on").forEach((x) => x.classList.remove("on")); b.classList.add("on");
+    b.setPointerCapture(e.pointerId);
+    const onMove = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientX - x0) < 3) return;
+      if (!moved) snap(); moved = true;
+      moveKey(o, k, snapT(t0 + ((ev.clientX - x0) / rect.width) * d), 0, d);
+      b.style.left = (k.t / d) * 100 + "%"; b.dataset.t = k.t.toFixed(3); applyKeyframes(S.rangeObjs, video.currentTime); render();
+    };
+    const onUp = () => {
+      b.removeEventListener("pointermove", onMove); b.removeEventListener("pointerup", onUp); b.removeEventListener("pointercancel", onUp);
+      barDrag = false;
+      if (moved) { markDirty(); renderAll(); updateTimeline(); } else { renderAll(); void seekRange(k.t); }
+    };
+    b.addEventListener("pointermove", onMove); b.addEventListener("pointerup", onUp); b.addEventListener("pointercancel", onUp);
+    renderAll();
+  });
+  return b;
+}
 function buildRows() {
   rowsPending = false;
+  if (barDrag) return;      // sürüklenen çubuk yeniden kurulmasın
   const host = $("tlRows"); host.textContent = "";
   const d = S.videoMode ? video.duration || 0 : 1, rows = sceneRows(d);
   if (!rows.length) { const e = document.createElement("div"); e.className = "tl-empty"; e.textContent = S.videoMode ? "Henüz çizim yok. Bir karede durup çizmeye başla, o kare durak olur." : "Henüz çizim yok."; host.append(e); return; }
   const frag = document.createDocumentFragment();
-  rows.slice(0, MAX_ROWS).forEach(({ o, stop, iv }) => {
-    const on = S.selIds.has(o.id) && (!stop || stop === S.activeStop);
+  rows.slice(0, MAX_ROWS).forEach(({ o, stop, iv, range }) => {
+    const on = S.selIds.has(o.id) && (range ? !S.activeStop : !stop || stop === S.activeStop);
     const row = document.createElement("div"); row.className = "tl-row" + (on ? " on" : "");
-    const lbl = document.createElement("div"); lbl.className = "tl-lbl"; lbl.title = stop ? `${describe(o)} · durak ${fmtT(stop.t)}` : describe(o);
+    const lbl = document.createElement("div"); lbl.className = "tl-lbl"; lbl.title = range ? `${describe(o)} · aralık çizimi` : stop ? `${describe(o)} · durak ${fmtT(stop.t)}` : describe(o);
     const dot = document.createElement("i"); dot.className = "dot"; dot.style.background = col(o.color || "#fff");
     const nm = document.createElement("span"); nm.textContent = describe(o); lbl.append(dot, nm);
     const lane = document.createElement("div"); lane.className = "tl-lane ph";
-    const bar = document.createElement("button"); bar.type = "button"; bar.className = "tl-bar" + (stop ? "" : " static") + (on ? " on" : "");
+    const bar = document.createElement("button"); bar.type = "button"; bar.className = "tl-bar" + (range ? " range" : stop ? "" : " static") + (on ? " on" : "");
     const a = d ? Math.max(0, Math.min(1, iv[0] / d)) : 0, b = d ? Math.max(a, Math.min(1, iv[1] / d)) : 1;
     bar.style.left = a * 100 + "%"; bar.style.width = Math.max(0.3, (b - a) * 100) + "%";
-    bar.title = stop ? `${describe(o)}: ${fmtT(iv[0])} – ${fmtT(iv[1])} (durak süresince görünür)` : `${describe(o)}: görüntü boyunca görünür`;
+    bar.title = range ? `${describe(o)}: ${fmtT(iv[0])} – ${fmtT(iv[1])} (aralık çizimi · kenarlardan sürükle)` : stop ? `${describe(o)}: ${fmtT(iv[0])} – ${fmtT(iv[1])} (durak süresince görünür)` : `${describe(o)}: görüntü boyunca görünür`;
     bar.setAttribute("aria-label", bar.title);
+    bar.dataset.id = String(o.id);
     const pick = () => { if (stop && stop !== S.activeStop) enterStop(stop); if (S.tool !== "select") setTool("select"); select(o.id, false); renderAll(); };
-    bar.addEventListener("click", pick); lbl.addEventListener("click", pick);
-    lane.append(bar); row.append(lbl, lane); frag.append(row);
+    lbl.addEventListener("click", range ? () => void pickRange(o) : pick);
+    if (range) {
+      for (const side of ["l", "r"]) { const h = document.createElement("i"); h.className = "h " + side; bar.append(h); }
+      bar.addEventListener("pointerdown", (e) => startBarDrag(e, o, bar));
+      lane.append(bar);
+      if (trackable(o)) keysOf(o).forEach((k) => lane.append(keyDiamond(o, k, d)));
+    } else { bar.addEventListener("click", pick); lane.append(bar); }
+    row.append(lbl, lane); frag.append(row);
   });
   host.append(frag);
   if (rows.length > MAX_ROWS) { const e = document.createElement("div"); e.className = "tl-empty"; e.textContent = `… ve ${rows.length - MAX_ROWS} çizim daha (Katmanlar sekmesinde)`; host.append(e); }

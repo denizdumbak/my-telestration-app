@@ -5,7 +5,7 @@ import { $ } from "../ui/dom";
 import { toast } from "../ui/toast";
 import { platform } from "../platform";
 import { seekTo, video } from "./element";
-import { drawStopFrame } from "./engine";
+import { drawPlayFrame, drawStopFrame } from "./engine";
 import { exitStop } from "./stops";
 import { stopEngine } from "./engine";
 import { updateTimeline } from "./timeline";
@@ -85,7 +85,7 @@ export async function exportVideo() {
     const wasMuted = video.muted; video.muted = true; video.playbackRate = 1;
     await seekTo(0);
     // ilk kare (oynatma başladığında yakalanmayabilir) ve 0. saniyedeki duraklar
-    ctx.clearRect(0, 0, W, H); ctx.drawImage(video, 0, 0, W, H); emit(0, frameDur);
+    drawPlayFrame(0, "x0"); emit(0, frameDur);
     let lastMT = 0;
     while (si < list.length && list[si].t <= frameDur / 2) {
       const s = list[si++], n = Math.max(1, Math.round(s.hold / frameDur));
@@ -120,7 +120,7 @@ export async function exportVideo() {
           return;
         }
         video.requestVideoFrameCallback(onFrame);
-        ctx.clearRect(0, 0, W, H); ctx.drawImage(video, 0, 0, W, H);
+        drawPlayFrame(mt, "x" + mt.toFixed(4));    // kare kare: her karenin kendi maskesi ve anahtar kare konumu
         emit(mt + acc, frameDur); lastMT = mt;
         if (venc.encodeQueueSize > 6) { video.pause(); await drain(); if (!cancelled) video.play().catch(() => finish()); }
       };

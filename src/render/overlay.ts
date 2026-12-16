@@ -2,10 +2,12 @@ import { S } from "../core/state";
 import { U } from "../core/units";
 import { K } from "../core/canvas";
 import { arrowPts, centroid, dist, inside, polyDist, qpt, ringR, segDist, spotGeom, visionGeom } from "../core/geometry";
-import { byId, endPt, sel, selected } from "../core/model";
+import { byId, endPt, isVisibleNow, sel, selected } from "../core/model";
+import { applyKeyframes } from "../core/track";
+import { curTime } from "../video/element";
 import type { Handle, Obj, Pt } from "../core/types";
 import { bbox } from "./draw";
-import { drawScene } from "./motion";
+import { drawRangeLayer, drawScene } from "./motion";
 import { buildLayers, buildProps } from "../ui/panel";
 import { updateButtons } from "../core/history";
 
@@ -68,7 +70,18 @@ export function render() {
   const ctx = S.ctx, cv = S.cv;
   bbox.clear();
   ctx.clearRect(0, 0, cv.width, cv.height);
-  drawScene(ctx, true);
+  if (S.videoMode) {
+    const t = curTime();
+    applyKeyframes(S.rangeObjs, t);                                         // anahtar kareli çizimler t anındaki konumlarına gelir
+    if (S.activeStop) {                                                     // durağın arkasında o ana ait aralık çizimleri (düzenlenmez)
+      if (S.img) ctx.drawImage(S.img, 0, 0, cv.width, cv.height);
+      drawRangeLayer(ctx, t, { animate: false, mask: S.maskCanvas });
+      drawScene(ctx, false);
+    } else {
+      for (const id of [...S.selIds]) { const o = byId(id); if (!o || !isVisibleNow(o)) S.selIds.delete(id); }   // zaman değişince görünmeyen seçim bırakılır
+      drawScene(ctx, true);
+    }
+  } else drawScene(ctx, true);
   if (S.maskShow && S.maskPreview) ctx.drawImage(S.maskPreview, 0, 0);
   const k = K();
   const dashLine = (a: Pt, b: Pt) => { ctx.save(); ctx.setLineDash([8 * k, 6 * k]); ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); ctx.restore(); };
@@ -89,7 +102,7 @@ export function renderAll() { render(); buildProps(); buildLayers(); updateButto
 export function hitObject(p: Pt): Obj | null {
   const tol = 8 * K();
   for (let i = S.objects.length - 1; i >= 0; i--) {
-    const o = S.objects[i];
+    const o = S.objects[i]; if (!isVisibleNow(o)) continue;
     if (o.type === "ring") { const [rx, ry] = ringR(o); if (((p[0] - o.x) / (rx + tol)) ** 2 + ((p[1] - o.y) / (ry + tol)) ** 2 <= 1) return o; }
     else if (o.type === "spot") { const { rx, ry, h } = spotGeom(o); if ((((p[0] - o.x) / (rx + tol)) ** 2 + ((p[1] - o.y) / (ry + tol)) ** 2 <= 1) || (Math.abs(p[0] - o.x) <= rx && p[1] >= o.y - h && p[1] <= o.y)) return o; }
     else if (o.type === "area") { if ((o.pts.length >= 3 && inside(o.pts, ...p)) || (o.pts.length >= 2 && polyDist(p, [...o.pts, o.pts[0]]) < tol)) return o; }
@@ -111,7 +124,7 @@ export function hitHandle(p: Pt): Handle | null {
 }
 export const hitRing = (p: Pt): Obj | null => {
   for (let i = S.objects.length - 1; i >= 0; i--) {
-    const o = S.objects[i]; if (o.type !== "ring") continue;
+    const o = S.objects[i]; if (o.type !== "ring" || !isVisibleNow(o)) continue;
     const [rx, ry] = ringR(o); if (((p[0] - o.x) / (rx + 6 * K())) ** 2 + ((p[1] - o.y) / (ry + 6 * K())) ** 2 <= 1) return o;
   }
   return null;

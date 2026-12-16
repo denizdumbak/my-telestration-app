@@ -8,6 +8,8 @@ import { toggleDock } from "../ui/docks";
 import { isFocus, togglePanel, toggleFocus } from "../ui/layout";
 import { nudgeSpeed } from "../video/timeline";
 import { setTool } from "./toolbar";
+import { deleteSelectedKey, insertKeyNow, trackBegin, trackCommit } from "./track-edit";
+import { setDrawKind } from "../video/draw-kind";
 import { saveProject, openProjectDialog } from "../export/project-io";
 import { startEngine, stopEngine } from "../video/engine";
 import { stepFrame } from "../video/stops";
@@ -31,6 +33,7 @@ export function initKeyboard() {
     if (typing) return;
     if (S.mode !== "draw") return;      // Kodla / Sun ekranları şimdilik boş: çizim kısayolları kapalı
     if (e.key === "Delete" || e.key === "Backspace") {
+      if (deleteSelectedKey()) { e.preventDefault(); return; }
       const o = sel(); e.preventDefault();
       if (o && o.type === "area" && S.selV >= 0 && o.pts.length > 3) { snap(); o.pts.splice(S.selV, 1); S.selV = -1; renderAll(); }
       else deleteSelection();
@@ -42,11 +45,13 @@ export function initKeyboard() {
     if (S.videoMode && e.key === " ") { e.preventDefault(); if (S.engine) stopEngine(); else startEngine(); return; }
     if (S.videoMode && !S.selIds.size && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); void stepFrame((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1)); return; }
     if (S.selIds.size && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-      e.preventDefault(); snap(); const st = (e.shiftKey ? 10 : 1) * U();
-      translateSelection(e.key === "ArrowLeft" ? -st : e.key === "ArrowRight" ? st : 0, e.key === "ArrowUp" ? -st : e.key === "ArrowDown" ? st : 0); render(); return;
+      e.preventDefault(); snap(); const st = (e.shiftKey ? 10 : 1) * U(); trackBegin();
+      translateSelection(e.key === "ArrowLeft" ? -st : e.key === "ArrowRight" ? st : 0, e.key === "ArrowUp" ? -st : e.key === "ArrowDown" ? st : 0); trackCommit(); render(); return;
     }
     const kk = e.key.toLocaleLowerCase("tr");
     if (kk === "f") { toggleFocus(); return; }
+    if (S.videoMode && kk === "r") { setDrawKind(S.drawKind === "range" ? "stop" : "range"); return; }
+    if (S.videoMode && kk === "i") { insertKeyNow(); return; }
     if (S.videoMode && (e.key === "[" || e.key === "]")) { nudgeSpeed(e.key === "]" ? 1 : -1); return; }
     // menüler: odak modunda açılır-kapanır menüler, normal arayüzde paneller
     if (kk === "m" && isFocus()) { toggleDock("dockTop"); return; }

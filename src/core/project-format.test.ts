@@ -1,3 +1,4 @@
+import type { Obj } from "./types";
 import { describe, expect, it } from "vitest";
 import { parseProject, serializeImageProject, serializeVideoProject } from "../export/project-format";
 
@@ -17,5 +18,27 @@ describe("proje dosyası biçimi", () => {
   it("başka dosyayı reddeder", () => {
     expect(() => parseProject('{"foo":1}')).toThrow();
     expect(() => parseProject("bozuk")).toThrow();
+  });
+});
+
+import { migrateProject, SCHEMA_VERSION } from "../export/project-format";
+describe("proje şeması sürümü (v2.2)", () => {
+  const teams = { A: "#fff", B: "#000" };
+  it("yeni dosyalar schemaVersion taşır; aralık çizimleri ve anahtar kareler gidiş-dönüş yapar", () => {
+    const range: Obj[] = [{ id: 7, type: "ring", x: 1, y: 2, t0: 1, t1: 3, kf: [{ t: 1, v: [1, 2] }, { t: 2, v: [5, 6] }] }];
+    const d = parseProject(serializeVideoProject({ videoName: "a.mp4", W: 640, H: 360, teams, seq: 8, sens: 50, stops: [], range }));
+    expect((d as { schemaVersion: number }).schemaVersion).toBe(SCHEMA_VERSION);
+    expect((d as { range: unknown[] }).range).toEqual(range);
+    expect((parseProject(serializeImageProject({ W: 1, H: 1, image: null, teams, objects: [], seq: 1, sens: 50 })) as { schemaVersion: number }).schemaVersion).toBe(SCHEMA_VERSION);
+  });
+  it("eski (v2.0/v2.1) video ve görüntü dosyaları açılır: aralık listesi boş, şema yükseltilir", () => {
+    const oldVideo = JSON.stringify({ app: "taktik-alan-cizici", v: 3, mode: "video", videoName: "x.mp4", W: 640, H: 360, teams, seq: 3, sens: 50, stops: [{ t: 1, hold: 5, anim: true, objects: [{ id: 1, type: "ring", x: 1, y: 1 }] }] });
+    const v = parseProject(oldVideo) as unknown as { range: unknown[]; stops: unknown[]; schemaVersion: number };
+    expect(v.range).toEqual([]); expect(v.stops).toHaveLength(1); expect(v.schemaVersion).toBe(SCHEMA_VERSION);
+    const oldImage = JSON.stringify({ app: "taktik-alan-cizici", v: 2, W: 10, H: 10, image: null, teams, seq: 2, sens: 50 });
+    expect((parseProject(oldImage) as unknown as { objects: unknown[] }).objects).toEqual([]);
+  });
+  it("daha yeni şemadan gelen dosyayı reddeder", () => {
+    expect(() => migrateProject({ app: "taktik-alan-cizici", schemaVersion: SCHEMA_VERSION + 1 })).toThrow("newer-version");
   });
 });

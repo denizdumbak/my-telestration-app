@@ -64,6 +64,11 @@
         <span class="tl-time" id="vTime">00:00.0 / 00:00.0</span>
         <span class="tl-frame" id="vFrame" title="Kare numarası"></span>
         <span class="tp-spacer"></span>
+        <div class="speed kind" id="drawKind" role="group" aria-label="Yeni çizimin türü" title="Yeni çizimin türü (R)">
+          <span class="lbl">Çizim:</span>
+          <button type="button" data-kind="stop" aria-pressed="true" title="Durak çizimi: video o karede donar, çizimler animasyonla gelir">Durak</button>
+          <button type="button" data-kind="range" aria-pressed="false" title="Aralık çizimi: çizim video oynarken ekranda kalır">Aralık</button>
+        </div>
         <div class="speed" id="vSpeed" role="group" aria-label="Oynatma hızı">
           <button type="button" data-speed="0.25" aria-pressed="false">0.25×</button>
           <button type="button" data-speed="0.5" aria-pressed="false">0.5×</button>

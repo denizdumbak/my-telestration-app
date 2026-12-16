@@ -1,6 +1,6 @@
 import { S } from "../core/state";
 import { TOL } from "../core/constants";
-import { drawScene } from "../render/motion";
+import { drawRangeLayer, drawScene } from "../render/motion";
 import { stopProgress } from "../render/stop-progress";
 import { bbox } from "../render/draw";
 import { renderAll } from "../render/overlay";
@@ -9,13 +9,23 @@ import { commitStop, enterStop, exitStop } from "./stops";
 import { updateTimeline } from "./timeline";
 import type { Rec, Stop } from "../core/types";
 
-/** Bir durağı t = el saniyesindeki hâliyle tuvale çizer (önizleme ve dışa aktarma aynı fonksiyonu kullanır). */
+/** Bir durağı t = el saniyesindeki hâliyle tuvale çizer (önizleme ve dışa aktarma aynı fonksiyonu kullanır).
+ *  Arkada, durağın anında görünen aralık çizimleri bulunur (girişleri donma süresince tamamlanır). */
 export function drawStopFrame(s: Stop, el: number) {
   const keep = { objects: S.objects, img: S.img, maskCanvas: S.maskCanvas };
   S.objects = s.objects; S.img = s.frame; S.maskCanvas = s.mask;
   bbox.clear(); S.ctx.clearRect(0, 0, S.cv.width, S.cv.height);
-  try { drawScene(S.ctx, true, stopProgress(s, el)); }
-  finally { S.objects = keep.objects; S.img = keep.img; S.maskCanvas = keep.maskCanvas; }
+  try {
+    S.ctx.drawImage(s.frame, 0, 0, S.cv.width, S.cv.height);
+    drawRangeLayer(S.ctx, s.t, { animate: true, mask: s.mask, frozenEl: el });
+    drawScene(S.ctx, false, { ...stopProgress(s, el), mask: s.mask });
+  } finally { S.objects = keep.objects; S.img = keep.img; S.maskCanvas = keep.maskCanvas; }
+}
+/** Oynayan videonun t anındaki karesini aralık çizimleriyle birlikte tuvale çizer (oynatma ve MP4 dışa aktarma). maskKey: kare maskesi önbelleği. */
+export function drawPlayFrame(t: number, maskKey?: string) {
+  const g = S.ctx, W = S.cv.width, H = S.cv.height;
+  g.drawImage(video, 0, 0, W, H);       // video tuvali tamamen kaplar; ayrıca temizlemek gerekmez (1080p'de ~1 ms)
+  drawRangeLayer(g, t, { animate: true, maskKey: maskKey || "f" + Math.floor(t * 15) });
 }
 
 export function startEngine(opts: { rec?: Rec } = {}) {
@@ -27,6 +37,12 @@ export function startEngine(opts: { rec?: Rec } = {}) {
   const done = new Set(list.filter((x) => x.t < video.currentTime - TOL).map((x) => x.id));
   const engine = { list, done, frozen: null as { stop: Stop; start: number } | null, rec: opts.rec || null, raf: 0 };
   S.engine = engine;
+  // Aralık çizimleri varken tuval yalnızca yeni bir video karesi sunulduğunda yeniden çizilir (giriş/çıkış animasyonu dahil);
+  // konum ve motion, o karenin gerçek zamanıyla (mediaTime) hesaplanır: takip ile video aynı karede kalır, 60 Hz ekranda iş yarıya iner.
+  const rvfc = "requestVideoFrameCallback" in video;
+  let newFrame = true, frameT = video.currentTime;
+  const onVF = (_n: number, meta: VideoFrameCallbackMetadata) => { if (S.engine !== engine) return; newFrame = true; frameT = meta.mediaTime; video.requestVideoFrameCallback(onVF); };
+  if (rvfc) video.requestVideoFrameCallback(onVF);
   const step = (now: number) => {
     if (S.engine !== engine) return;
     if (engine.frozen) {
@@ -41,7 +57,7 @@ export function startEngine(opts: { rec?: Rec } = {}) {
       const nx = engine.list.find((x) => !engine.done.has(x.id));
       if (nx && video.currentTime >= nx.t - TOL) { video.pause(); engine.frozen = { stop: nx, start: now }; drawStopFrame(nx, 0); }
       else {
-        S.ctx.clearRect(0, 0, S.cv.width, S.cv.height); S.ctx.drawImage(video, 0, 0, S.cv.width, S.cv.height);
+        if (!(rvfc && S.rangeObjs.length) || newFrame) { drawPlayFrame(newFrame ? frameT : video.currentTime); newFrame = false; }
         if (video.ended || (video.paused && video.currentTime >= video.duration - 0.05)) { finishEngine(); return; }
       }
     }

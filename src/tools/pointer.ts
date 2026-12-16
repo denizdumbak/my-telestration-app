@@ -3,14 +3,15 @@ import { defaults } from "../core/constants";
 import { K, clampPt, toImg } from "../core/canvas";
 import { U } from "../core/units";
 import { dist, ringR, visionGeom } from "../core/geometry";
-import { add, byId, clone, finishArea, removeObj, sel, select, translateSelection } from "../core/model";
+import { add, byId, clone, finishArea, isVisibleNow, removeObj, sel, select, translateSelection } from "../core/model";
 import { snap } from "../core/history";
 import { boundsOf, hitHandle, hitObject, hitRing, render, renderAll } from "../render/overlay";
 import { resetPropSnap } from "../ui/panel";
 import { showTab } from "../ui/layout";
 import { $ } from "../ui/dom";
 import { setTool } from "./toolbar";
-import { addStop, enterStop } from "../video/stops";
+import { addStop, enterStop, exitStop } from "../video/stops";
+import { trackBegin, trackCommit } from "./track-edit";
 import { stopEngine } from "../video/engine";
 import type { Pt } from "../core/types";
 
@@ -28,9 +29,14 @@ function onPointerDown(e: PointerEvent) {
       if (S.tool === "select") return;
       const fz = S.engine.frozen && S.engine.frozen.stop;
       stopEngine();
-      if (fz) enterStop(fz);
+      if (fz && S.drawKind === "stop") enterStop(fz);
     }
-    if (!S.activeStop) { if (S.tool === "select") return; addStop(); }
+    // Yeni çizimin türünü "Çizim: Durak / Aralık" seçimi belirler. Aralık: durak dışında, oynarken ekranda kalan çizim
+    if (S.tool !== "select" && S.drawKind === "range" && S.activeStop) exitStop();
+    if (!S.activeStop) {
+      if (S.tool === "select") { if (!S.rangeObjs.length) return; }
+      else if (S.drawKind === "stop") addStop();
+    }
   }
   cv.setPointerCapture(e.pointerId);
   resetPropSnap();
@@ -99,6 +105,8 @@ function onPointerDown(e: PointerEvent) {
   if (S.tool === "pen") { snap(); const o = add("pen", { pts: [p] }); select(o.id); S.drag = { kind: "pen" }; renderAll(); return; }
 }
 
+/** Konumu zamana bağlı sürüklemeler (anahtar kare üretir). */
+const TRACKED = new Set(['move', 'p1', 'p2']);
 function onPointerMove(e: PointerEvent) {
   const p = toImg(e); S.mouse = p;
   const drag = S.drag;
@@ -108,7 +116,8 @@ function onPointerMove(e: PointerEvent) {
     return;
   }
   if (drag.kind === "marquee") { drag.cur = p; render(); return; }
-  if (drag.kind === "move") { const d = drag as { last: Pt; moved: boolean }; translateSelection(p[0] - d.last[0], p[1] - d.last[1]); d.last = p; d.moved = true; render(); return; }
+  if (TRACKED.has(drag.kind) && !drag.tracked) { trackBegin(); drag.tracked = true; }   // anahtar kare: ilk hareketten önce eski konum sabitlenir
+  if (drag.kind === "move") { const d = drag as { last: Pt; moved: boolean }; translateSelection(p[0] - d.last[0], p[1] - d.last[1]); d.last = p; d.moved = true; trackCommit(); render(); return; }
   const o = sel(); if (!o || drag.kind === "none") return;
   const q = clampPt(p);
   switch (drag.kind) {
@@ -130,6 +139,7 @@ function onPointerMove(e: PointerEvent) {
     }
     case "pen": if (dist(q, o.pts[o.pts.length - 1]) > 2 * U()) o.pts.push(q); break;
   }
+  if (TRACKED.has(drag.kind)) trackCommit();
   render();
 }
 
@@ -140,7 +150,7 @@ function endPointer() {
   if (drag.kind === "marquee") {
     const a = drag.start as Pt, b = drag.cur as Pt, x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
     if (x1 - x0 > 4 * K() || y1 - y0 > 4 * K()) {
-      S.objects.forEach((obj) => { const bb = boundsOf(obj); if (bb && bb[0] < x1 && bb[2] > x0 && bb[1] < y1 && bb[3] > y0) S.selIds.add(obj.id); });
+      S.objects.forEach((obj) => { if (!isVisibleNow(obj)) return; const bb = boundsOf(obj); if (bb && bb[0] < x1 && bb[2] > x0 && bb[1] < y1 && bb[3] > y0) S.selIds.add(obj.id); });
     }
     S.drag = null; renderAll(); return;
   }

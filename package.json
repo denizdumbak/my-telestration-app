@@ -1,6 +1,6 @@
 {
   "name": "taktik-alan-cizici",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "description": "Taktik Alan Çizici: futbol telestrasyon aracı (Vite + TypeScript, tek dosya HTML / PWA)",

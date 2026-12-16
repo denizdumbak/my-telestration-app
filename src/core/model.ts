@@ -3,10 +3,16 @@ import { defaults, GROUND_DEFAULT, RING_OP } from "./constants";
 import { U } from "./units";
 import type { Obj, Pt } from "./types";
 import { snap } from "./history";
+import { curTime, video } from "../video/element";
+import { DEFAULT_LEN, inRange } from "./range";
 import { renderAll } from "../render/overlay";
 import { toast } from "../ui/toast";
 
-export const byId = (id: number | null | undefined) => (id == null ? undefined : S.objects.find((o) => o.id === id));
+/** Çizimi bulur. Durak içindeyken aralık çizimlerine (arka plan) bağlı etiket/bağlantılar da çözülebilsin diye ikinci listeye de bakar. */
+export const byId = (id: number | null | undefined) => (id == null ? undefined : S.objects.find((o) => o.id === id) || (S.videoMode ? S.rangeObjs.find((o) => o.id === id) : undefined));
+/** Aralık bağlamında (durak dışı, video modu) çizimin şu an görünüp görünmediği; durak ve görüntü modunda hep görünür. */
+export const rangeCtx = () => S.videoMode && !S.activeStop;
+export const isVisibleNow = (o: Obj) => !rangeCtx() || inRange(o, curTime());
 export const selected = () => S.objects.filter((o) => S.selIds.has(o.id));
 export const sel = () => (S.selIds.size === 1 ? byId([...S.selIds][0]) : null);
 export const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
@@ -18,8 +24,22 @@ export function labelPos(o: Obj): Pt { if (o.anchor != null) { const r = byId(o.
 
 export function add(type: Obj["type"], props: Record<string, unknown>, index?: number): Obj {
   const o = { id: S.seq++, type, ...clone(defaults[type]), ...props } as Obj;
+  if (rangeCtx()) setInterval_(o, props);
   if (index == null) S.objects.push(o); else S.objects.splice(index, 0, o);
   return o;
+}
+/** Aralık bağlamında yeni çizime görünme aralığı verir. Halkaya bağlanan bağlantı/etiket halkanın aralığını devralır. */
+function setInterval_(o: Obj, props: Record<string, unknown>) {
+  const refs = [props.from, props.to, props.anchor].filter((x) => typeof x === "number").map((id) => byId(id as number)).filter((r) => r && typeof r.t0 === "number") as Obj[];
+  if (refs.length) {
+    o.t0 = Math.max(...refs.map((r) => r.t0)); o.t1 = Math.min(...refs.map((r) => r.t1));
+    if (o.t1 - o.t0 < 0.2) { o.t0 = refs[0].t0; o.t1 = refs[0].t1; }
+    return;
+  }
+  const dur = video.duration || 0, t = video.currentTime;
+  let t1 = dur ? Math.min(dur, t + DEFAULT_LEN) : t + DEFAULT_LEN, t0 = t;
+  if (t1 - t0 < 1) t0 = Math.max(0, t1 - 1);
+  o.t0 = t0; o.t1 = t1;
 }
 export function select(id: number | null, additive?: boolean) {
   if (!additive) S.selIds = new Set();

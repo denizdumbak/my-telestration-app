@@ -22,7 +22,7 @@ export function projectData(): string {
   const W = S.cv.width, H = S.cv.height;
   if (S.videoMode) {
     commitStop();
-    return serializeVideoProject({ videoName: S.videoName, W, H, teams: S.teams, seq: S.seq, sens: S.sens,
+    return serializeVideoProject({ videoName: S.videoName, W, H, teams: S.teams, seq: S.seq, sens: S.sens, range: S.rangeObjs,
       stops: S.stops.map((s) => ({ t: s.t, hold: s.hold, anim: s.anim, objects: s.objects })) });
   }
   return serializeImageProject({ W, H, image: S.isSample ? null : S.imgData, teams: S.teams, objects: S.objects, seq: S.seq, sens: S.sens });
@@ -68,7 +68,7 @@ export function openProject(f: File, handle?: unknown) {
       };
       if (d.image) { const im = new Image(); im.onload = () => apply(im, d.image as string, false); im.src = d.image; }
       else apply(sampleImage(), null, true);
-    } catch (_) { toast("Bu dosya bir Taktik Alan Çizici projesi değil"); }
+    } catch (e) { toast((e as Error).message === "newer-version" ? "Bu proje daha yeni bir sürümle kaydedilmiş, uygulamayı güncelle" : "Bu dosya bir Taktik Alan Çizici projesi değil"); }
   };
   rd.readAsText(f);
 }

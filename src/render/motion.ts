@@ -2,8 +2,12 @@ import { S } from "../core/state";
 import { U } from "../core/units";
 import { MDUR } from "../core/constants";
 import { col, rgba } from "../core/color";
-import { arrowCtrl, dist, lerpP, qpt, ringR, spotGeom } from "../core/geometry";
-import { byId, endPt, isGround, labelPos, ringOp, ringSw } from "../core/model";
+import { arrowCtrl, dist, lerpP, qpt, ringR, spotGeom, visionGeom } from "../core/geometry";
+import { byId, endPt, isGround, isVisibleNow, labelPos, ringOp, ringSw } from "../core/model";
+import { applyKeyframes } from "../core/track";
+import { rangeProgress, visibleRange } from "../core/range";
+import { getFrameMask } from "./frame-mask";
+import { video } from "../video/element";
 import type { Obj, Pt } from "../core/types";
 import { DRAW, drawSpot, fontStr, G, hatchPattern, scanWave } from "./draw";
 import { easeInOut, easeOut, phase } from "./easing";
@@ -139,21 +143,73 @@ export function drawObj(g: G, o: Obj, p: number, live: boolean) {
 }
 
 const layer = document.createElement("canvas"), lctx = layer.getContext("2d")!;
-export interface SceneOpt { prog?: Map<number, number>; alpha?: number }
+export interface SceneOpt {
+  prog?: Map<number, number>; alpha?: number;
+  /** Çizilecek liste; verilmezse S.objects içinde şu an görünenler. */
+  objects?: Obj[];
+  /** Çim maskesi; verilmezse durak/görüntü maskesi (S.maskCanvas), video modunda durak dışındaysa o karenin düşük çözünürlüklü maskesi. null: maskesiz. */
+  mask?: HTMLCanvasElement | null;
+}
+/** Yer çizimlerinin (tuval pikseli) kapladığı dikdörtgen: [x, y, w, h]. Tanımadığımız bir tür varsa null (tam kare). */
+function groundBounds(list: Obj[]): [number, number, number, number] | null {
+  const u = U(), W = S.cv.width, H = S.cv.height;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x: number, y: number, r: number) => { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); };
+  for (const o of list) {
+    const pad = 14 * u;
+    if (o.type === "ring") { const [rx] = ringR(o); add(o.x, o.y, rx * 1.8 + ringSw(o) * u + pad); }
+    else if (o.type === "area") { const w = (o.ew || 0) * u + pad; (o.pts as Pt[]).forEach((p) => add(p[0], p[1], w)); }
+    else if (o.type === "link") { const a = endPt(o.from), b = endPt(o.to); if (!a || !b) continue; add(a[0], a[1], pad + o.w * u); add(b[0], b[1], pad + o.w * u); }
+    else if (o.type === "shape" && o.kind === "vision") visionGeom(o).poly.forEach((p) => add(p[0], p[1], pad + 8 * u));
+    else if (o.type === "shape") { const w = (o.sw || 0) * u + pad; add(o.p1[0], o.p1[1], w); add(o.p2[0], o.p2[1], w); }
+    else if (o.type === "pen") (o.pts as Pt[]).forEach((p) => add(p[0], p[1], pad + o.w * u));
+    else return null;
+  }
+  if (!isFinite(x0)) return [0, 0, 1, 1];
+  x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
+  return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : [0, 0, 1, 1];
+}
+
 /** Yerdekiler çim maskesiyle kesilir (oyuncular üstte kalır), üsttekiler en üste çizilir. */
 export function drawScene(g: G, withImage: boolean, opt: SceneOpt = {}) {
   if (withImage && S.img) g.drawImage(S.img, 0, 0, S.cv.width, S.cv.height);
   const prog = opt.prog, pv = (o: Obj) => (prog ? (prog.has(o.id) ? prog.get(o.id)! : 1) : 1), live = !!prog;
   const alpha = opt.alpha != null ? opt.alpha : 1;
   if (alpha <= 0) return;
-  const ground = S.objects.filter(isGround), top = S.objects.filter((o) => !isGround(o));
-  if (S.keyOn && S.maskCanvas && ground.length) {
+  const all = opt.objects || S.objects.filter(isVisibleNow);
+  const ground = all.filter(isGround), top = all.filter((o) => !isGround(o));
+  let mask: HTMLCanvasElement | null = null;
+  if (S.keyOn && ground.length) {
+    if (opt.mask !== undefined) mask = opt.mask;
+    else if (S.maskCanvas) mask = S.maskCanvas;
+    else if (S.videoMode && !S.activeStop) mask = getFrameMask("p" + video.currentTime.toFixed(3));
+  }
+  if (mask) {
     if (layer.width !== S.cv.width || layer.height !== S.cv.height) { layer.width = S.cv.width; layer.height = S.cv.height; }
-    lctx.globalCompositeOperation = "source-over"; lctx.clearRect(0, 0, layer.width, layer.height);
+    // Yalnızca yer çizimlerinin kapladığı dikdörtgen temizlenir, maskelenir ve birleştirilir (1080p'de tam kare işlemlerinden çok ucuz)
+    const [bx, by, bw, bh] = groundBounds(ground) || [0, 0, layer.width, layer.height];
+    lctx.globalCompositeOperation = "source-over"; lctx.clearRect(bx, by, bw, bh);
     ground.forEach((o) => drawObj(lctx, o, pv(o), live));
-    lctx.globalCompositeOperation = "destination-in"; lctx.drawImage(S.maskCanvas, 0, 0);
-    lctx.globalCompositeOperation = "source-over";
-    g.save(); g.globalAlpha = alpha; g.drawImage(layer, 0, 0); g.restore();
+    lctx.save(); lctx.beginPath(); lctx.rect(bx, by, bw, bh); lctx.clip();
+    lctx.globalCompositeOperation = "destination-in";
+    const mx = mask.width / layer.width, my = mask.height / layer.height;
+    lctx.drawImage(mask, bx * mx, by * my, bw * mx, bh * my, bx, by, bw, bh);
+    lctx.restore();
+    g.save(); g.globalAlpha = alpha; g.drawImage(layer, bx, by, bw, bh, bx, by, bw, bh); g.restore();
   } else { g.save(); g.globalAlpha = alpha; ground.forEach((o) => drawObj(g, o, pv(o), live)); g.restore(); }
   g.save(); g.globalAlpha = alpha; top.forEach((o) => drawObj(g, o, pv(o), live)); g.restore();
+}
+
+/** Aralık çizimlerini t anında g üzerine çizer (zemin görüntüsü zaten çizilmiştir): anahtar kareler uygulanır, giriş/çıkış motion'u çalışır.
+ *  animate=false: yerleşmiş hâli (düzenleme); extraT: dondurulmuş karede girişin ilerlemesi için geçen süre (çıkış hesaplanmaz).
+ *  maskKey: kare maskesi önbellek anahtarı; mask verilirse (durak karesi) o kullanılır. */
+export function drawRangeLayer(g: G, t: number, opt: { animate: boolean; maskKey?: string; mask?: HTMLCanvasElement | null; frozenEl?: number }) {
+  if (!S.rangeObjs.length) return false;
+  applyKeyframes(S.rangeObjs, t);
+  const objs = visibleRange(S.rangeObjs, t); if (!objs.length) return false;
+  const prog = new Map<number, number>();
+  objs.forEach((o) => prog.set(o.id, opt.frozenEl != null ? rangeProgress(o, t + opt.frozenEl, opt.animate, true) : rangeProgress(o, t, opt.animate)));
+  const mask = opt.mask !== undefined ? opt.mask : S.keyOn && objs.some(isGround) ? getFrameMask(opt.maskKey || "p" + t.toFixed(3)) : null;
+  drawScene(g, false, { objects: objs, prog, mask });
+  return true;
 }

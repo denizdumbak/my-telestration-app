@@ -8,6 +8,10 @@ export const S = {
   imgData: null as string | null,
   isSample: true,
   objects: [] as Obj[],
+  /** Aralık çizimleri (video boyunca, durak dışında): durak dışındayken S.objects bu dizidir. */
+  rangeObjs: [] as Obj[],
+  /** Yeni çizimin türü: durak (dondur ve anlat) ya da aralık (oynarken ekranda kalır). */
+  drawKind: "stop" as "stop" | "range",
   teams: { A: "#FFD400", B: "#E53935" } as Teams,
   tool: "select" as ToolId,
   selIds: new Set<number>(),
@@ -48,4 +52,5 @@ export const S = {
 export function setObjects(list: Obj[]) {
   S.objects = list;
   if (S.activeStop) S.activeStop.objects = list;
+  else if (S.videoMode) S.rangeObjs = list;
 }

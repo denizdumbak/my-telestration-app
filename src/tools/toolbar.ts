@@ -8,7 +8,7 @@ import { toast } from "../ui/toast";
 import type { ToolId } from "../core/types";
 
 export function hintText(t: string) {
-  if (S.videoMode && !S.activeStop) return "Çizmek istediğin karede dur, bir araç seçip çiz: o kare durak olur · Boşluk: önizle · ←/→: kare kare";
+  if (S.videoMode && !S.activeStop) return S.drawKind === "range" ? "Aralık çizimi: bir araç seçip çiz, süresini zaman çizelgesinden ayarla · R: durak çizimine geç · Boşluk: önizle · ←/→: kare kare" : "Çizmek istediğin karede dur, bir araç seçip çiz: o kare durak olur · R: aralık çizimine geç · Boşluk: önizle · ←/→: kare kare";
   return HINTS[t];
 }
 const toolInfo = (id: ToolId) => TOOLS.find((x) => x[0] === id)!;

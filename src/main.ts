@@ -23,6 +23,8 @@ import { toast } from "./ui/toast";
 import { exportPng } from "./export/png";
 import { markDirty, openProject, openProjectDialog, saveProject } from "./export/project-io";
 import { initTimeline } from "./video/timeline";
+import { initDrawKind } from "./video/draw-kind";
+import { frameMaskStats } from "./render/frame-mask";
 import { setPlatform, platform } from "./platform";
 import { createWebPlatform } from "./platform/web";
 
@@ -69,7 +71,7 @@ function boot() {
   ]));
   $("modalClose").addEventListener("click", () => ($("modal").hidden = true));
 
-  initPanel(); initPointer(); initKeyboard(); initLoader(); initTimeline(); initDocks(); initLayout();
+  initPanel(); initPointer(); initKeyboard(); initLoader(); initTimeline(); initDrawKind(); initDocks(); initLayout();
   window.addEventListener("resize", () => { fitCanvas(); render(); });
 
   buildTools(); syncTeams();
@@ -84,6 +86,6 @@ function boot() {
     void document.fonts.ready.then(() => { render(); placeAll(); });
   }
   // test ve hata ayıklama için küçük, salt okunur bir tanılama kancası
-  (window as unknown as { __tac?: unknown }).__tac = { state: S, setObjects, markDirty, video };
+  (window as unknown as { __tac?: unknown }).__tac = { state: S, setObjects, markDirty, video, frameMaskStats };
 }
 boot();

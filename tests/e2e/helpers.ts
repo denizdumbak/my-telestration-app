@@ -45,3 +45,16 @@ export async function previewActiveStop(page: Page, waitMs: number) {
   await page.evaluate(() => ([...document.querySelectorAll("button")].find((b) => b.textContent === "Durağı önizle") as HTMLElement).click());
   await page.waitForTimeout(waitMs);
 }
+
+// ---- Faz 1b: aralık çizimleri ve anahtar kareler ----
+export const setKind = (page: Page, kind: "stop" | "range") => page.evaluate((k) => (document.querySelector(`#drawKind [data-kind=${k}]`) as HTMLElement).click(), kind);
+interface RangeInfo { id: number; type: string; x: number; y: number; t0: number; t1: number; kf?: { t: number; v: number[] }[] }
+export const rangeObjs = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window as unknown as { __tac: { state: { rangeObjs: unknown[] } } }).__tac.state.rangeObjs)) as RangeInfo[]);
+export const videoTime = (page: Page) => page.evaluate(() => (window as unknown as { __tac: { video: HTMLVideoElement } }).__tac.video.currentTime);
+/** Tuvaldaki halka rengi (Takım A sarısı, kenar çizgisi) pikselleri: sayı ve ağırlık merkezi. */
+export const ringPixels = (page: Page) => page.evaluate(() => {
+  const c = document.getElementById("cv") as HTMLCanvasElement, d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+  let n = 0, sx = 0, sy = 0;
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) if (d[i] > 200 && d[i + 1] > 170 && d[i + 2] < 80) { n++; sx += j % c.width; sy += Math.floor(j / c.width); }
+  return { n, cx: n ? sx / n : -1, cy: n ? sy / n : -1 };
+});
