@@ -41,4 +41,5 @@ export interface Engine {
   rec: Rec | null;
   raf: number;
   preview?: boolean;
+  release?: boolean;
 }

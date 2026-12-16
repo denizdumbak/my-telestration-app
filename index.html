@@ -51,6 +51,39 @@
       <div class="viewport" id="viewport">
         <div class="stage" id="stage">
           <canvas id="cv" width="1600" height="900" aria-label="Çizim alanı"></canvas>
+          <canvas id="pcv" class="pcv" hidden aria-label="Sunum işaretçisi katmanı"></canvas>
+          <div class="pres" id="pres" hidden>
+            <div class="pres-top" id="presTop">
+              <div class="ptools" id="presTools" role="group" aria-label="Sunum araçları">
+                <button type="button" data-ptool="laser" aria-pressed="true" title="Lazer işaretçi (1 / L): 2 sn'de söner, kaydedilmez">Lazer</button>
+                <button type="button" data-ptool="pen" aria-pressed="false" title="Geçici kalem (2 / P)">Kalem</button>
+                <button type="button" data-ptool="ring" aria-pressed="false" title="Geçici halka (3 / H)">Halka</button>
+                <button type="button" id="presClear" title="Geçici çizimleri temizle (Esc)">Temizle</button>
+              </div>
+              <span class="tp-spacer"></span>
+              <button type="button" id="presPrev" title="Önceki klip (←)" aria-label="Önceki klip">‹</button>
+              <button type="button" id="presPlay" title="Oynat / durdur (Boşluk)" aria-label="Oynat veya durdur">▶︎ ❚❚</button>
+              <button type="button" id="presNext" title="Sonraki klip (→)" aria-label="Sonraki klip">›</button>
+              <button type="button" id="presListBtn" aria-pressed="true" title="Klip listesi (S)">Liste</button>
+              <button type="button" id="presFs" title="Tam ekran (F)">Tam ekran</button>
+              <button type="button" id="presExit" title="Sunumdan çık (X)">Çık</button>
+            </div>
+            <aside class="pres-strip" id="presStrip" aria-label="Klip listesi">
+              <ol id="presList"></ol>
+              <label class="inl"><input type="checkbox" id="presWait" checked> Duraklarda bekle</label>
+              <label class="inl"><input type="checkbox" id="presAuto"> Klipler otomatik ilerlesin</label>
+            </aside>
+            <div class="pres-hud" id="presHud" hidden>
+              <div class="line"><strong id="presName"></strong><span id="presPos"></span><span id="presState" class="st"></span></div>
+              <div class="note" id="presNote"></div>
+              <div class="bar"><i id="presBar"></i></div>
+            </div>
+            <div class="pres-empty" id="presEmpty" hidden>
+              <strong>Sunulacak klip yok</strong>
+              <p>Kodla sekmesinde olayları kodla, sağdaki <b>Klipler</b> sekmesinde bir oynatma listesi hazırla; sonra buraya dön.</p>
+              <button type="button" id="presEmptyBack">Çiz moduna dön</button>
+            </div>
+          </div>
           <div class="badge" id="badge">Örnek saha: kendi görüntünü yükle, sürükle-bırak ya da yapıştır</div>
           <div class="hint" id="hint"></div>
         </div>

@@ -5,8 +5,10 @@ import { toast } from "../ui/toast";
 import { markDirty } from "../export/project-io";
 import { platform } from "../platform";
 import { fmtT, video } from "../video/element";
-import { C, buttonById, deleteEvent, emitCode, eventById, onCodeChange, recordPress, replaceState } from "./store";
-import { type CodeButton, type CodeEvent, countMatrix, exportTemplate, filterEvents, keyConflict, parseTemplate, playerLabel, slug } from "./model";
+import { C, buttonById, clearArmed, deleteEvent, emitCode, eventById, onCodeChange, recordPress, setSticky } from "./store";
+import { type CodeButton, type CodeEvent, exportTemplate, filterActive, filterEvents, keyConflict, parseTemplate, playerLabel, slug } from "./model";
+import { type Axis, axisList, buildMatrix, matrixCsv } from "./matrix";
+import { addEventsAsClips } from "../clips/panel";
 import { eventsToCsv, eventsToXml, importCsv, importXml } from "./io";
 import { goTo } from "./rows";
 
@@ -75,35 +77,45 @@ let confirmDel = (m: string) => window.confirm(m);
 export const setConfirm = (f: (m: string) => boolean) => { confirmDel = f; };
 
 // ---------- etiket ve oyuncu seçimi (seçili olaya ya da sonraki olaya) ----------
-const target = () => eventById(C.sel);
+/** Yapışkan modda etiket/oyuncu düğmeleri hep sonraki olaya uygulanır; seçili olay kendi bölümünde düzenlenir. */
+const target = () => (C.sticky ? undefined : eventById(C.sel));
 function toggleIn(list: string[], v: string) { const i = list.indexOf(v); if (i >= 0) list.splice(i, 1); else list.push(v); }
-function tagsView() {
-  const ev = target(); const list = ev ? ev.tags : C.armed.tags;
-  const box = el("div", { class: "ctags" }, [el("p", { class: "muted", text: ev ? "Seçili olaya etiket ekle/kaldır." : "Seçtiklerin sonraki olaya eklenir." })]);
+function stickyBox() {
+  const chk = el("input", { type: "checkbox", id: "codeSticky", "aria-label": "Yapışkan seçim" }) as HTMLInputElement; chk.checked = C.sticky;
+  chk.addEventListener("change", () => setSticky(chk.checked));
+  const armedN = C.armed.tags.length + C.armed.players.length;
+  return el("div", { class: "stickybox" }, [
+    el("label", { class: "inl", title: "Açıkken seçtiğin etiket ve oyuncular sonraki olaylara uygulanır ve her basıştan sonra da kalır. Esc gerekmez." }, [chk, document.createTextNode("Yapışkan seçim (sonraki olaylara uygula)")]),
+    C.sticky ? el("div", { class: "inl" }, [el("span", { class: "muted", id: "armedInfo", text: armedN ? `${armedN} seçim hazır` : "Seçim yok" }), armedN ? el("button", { type: "button", class: "sm", id: "armedClear", text: "Seçimi temizle", onclick: clearArmed }) : null]) : null,
+  ]);
+}
+function tagsView(forEv?: CodeEvent) {
+  const ev = forEv ?? target(); const list = ev ? ev.tags : C.armed.tags;
+  const box = el("div", { class: "ctags" }, [forEv ? null : stickyBox(), el("p", { class: "muted", text: ev ? "Seçili olaya etiket ekle/kaldır." : C.sticky ? "Seçtiklerin sonraki her olaya uygulanır." : "Seçtiklerin sonraki olaya eklenir." })]);
   C.st.tagGroups.forEach((g, gi) => {
     const row = el("div", { class: "tgrp" }, [el("span", { class: "gn", text: g.name })]);
     g.tags.forEach((t, ti) => {
       const chip = el("button", { type: "button", class: "chip", "data-tag": t, "aria-pressed": String(list.includes(t)), text: t });
       chip.addEventListener("click", () => { toggleIn(list, t); emitCode(ev != null); if (!ev) rerender(); });
       row.append(chip);
-      if (C.edit) row.append(el("button", { type: "button", class: "chipx", title: "Etiketi sil", "aria-label": "Etiketi sil", text: "×", onclick: () => { g.tags.splice(ti, 1); emitCode(); } }));
+      if (C.edit && !forEv) row.append(el("button", { type: "button", class: "chipx", title: "Etiketi sil", "aria-label": "Etiketi sil", text: "×", onclick: () => { g.tags.splice(ti, 1); emitCode(); } }));
     });
-    if (C.edit) {
+    if (C.edit && !forEv) {
       const add = el("input", { type: "text", class: "addtag", placeholder: "+ etiket", maxlength: "24", "aria-label": g.name + " grubuna etiket ekle" }) as HTMLInputElement;
       add.addEventListener("keydown", (e) => { if (e.key === "Enter" && add.value.trim()) { g.tags.push(add.value.trim()); emitCode(); } });
       row.append(add, el("button", { type: "button", class: "chipx", title: "Grubu sil", "aria-label": "Grubu sil", text: "⌫", onclick: () => { C.st.tagGroups.splice(gi, 1); emitCode(); } }));
     }
     box.append(row);
   });
-  if (C.edit) {
+  if (C.edit && !forEv) {
     const ng = el("input", { type: "text", class: "addtag", id: "newGroup", placeholder: "+ etiket grubu (ör. Bölge)", maxlength: "24" }) as HTMLInputElement;
     ng.addEventListener("keydown", (e) => { if (e.key === "Enter" && ng.value.trim()) { C.st.tagGroups.push({ id: slug(ng.value, new Set(C.st.tagGroups.map((x) => x.id))), name: ng.value.trim(), tags: [] }); emitCode(); } });
     box.append(ng);
   }
   return box;
 }
-function playersView() {
-  const ev = target(); const list = ev ? ev.players : C.armed.players;
+function playersView(forEv?: CodeEvent) {
+  const ev = forEv ?? target(); const list = ev ? ev.players : C.armed.players;
   const box = el("div", { class: "cplayers" });
   if (!C.st.roster.length) { box.append(el("p", { class: "muted", text: "Kadro boş. Aşağıdaki Kadro bölümünden oyuncu ekle." })); return box; }
   (["A", "B"] as const).forEach((tm) => {
@@ -155,9 +167,9 @@ function filterView() {
   group("Kod", C.st.buttons.map((b) => ({ v: b.id, t: b.name })), fl.cats, "data-fcat");
   if (C.st.roster.length) group("Oyuncu", C.st.roster.map((p) => ({ v: p.id, t: `${p.team}${p.no}` })), fl.players, "data-fplayer");
   const tags = [...new Set(C.st.tagGroups.flatMap((g) => g.tags))]; if (tags.length) group("Etiket", tags.map((t) => ({ v: t, t })), fl.tags, "data-ftag");
-  const n = filterEvents(C.st.events, fl).length, active = fl.cats.length + fl.players.length + fl.tags.length > 0;
+  const n = filterEvents(C.st.events, fl).length, active = filterActive(fl);
   box.append(el("p", { class: "muted", id: "filterInfo", text: active ? `${n} / ${C.st.events.length} olay gösteriliyor` : `${C.st.events.length} olay` }));
-  if (active) box.append(el("button", { type: "button", class: "sm", id: "filterClear", text: "Süzgeci temizle", onclick: () => { fl.cats = []; fl.players = []; fl.tags = []; emitCode(false); rerender(); } }));
+  if (active) box.append(el("button", { type: "button", class: "sm", id: "filterClear", text: "Süzgeci temizle", onclick: () => { fl.cats = []; fl.players = []; fl.tags = []; fl.ids = null; mx.cell = null; emitCode(false); rerender(); } }));
   // olay listesi: tıklayınca o ana git
   const list = el("ul", { class: "evlist", id: "evList" });
   filterEvents(C.st.events, fl).sort((a, b) => a.t0 - b.t0).slice(0, 200).forEach((e) => {
@@ -187,23 +199,52 @@ function eventView(): Node | null {
   note.addEventListener("change", () => { e.note = note.value; emitCode(false); markNote(); });
   return el("div", { class: "cev", id: "evDetail" }, [
     sel, el("div", { class: "times" }, [ti("t0", "Başlangıç (sn)"), ti("t1", "Bitiş (sn)")]), note,
+    C.sticky ? el("div", { class: "evchips", id: "evChips" }, [tagsView(e), playersView(e)]) : null,
     el("div", { class: "acts2" }, [el("button", { type: "button", text: "Olaya git", onclick: () => void goTo(e.t0) }), el("button", { type: "button", id: "evDel", class: "del", text: "Olayı sil", onclick: () => deleteEvent(e.id) })]),
   ]);
 }
 const markNote = () => markDirty();
 
-// ---------- veri matrisi (salt sayım; 3b'de genişler) ve dosya işlemleri ----------
+// ---------- veri matrisi: eksenler seçilir, hücre tıklanınca olaylar süzülür, playlist'e eklenir, CSV ----------
+const mx = { row: "cat" as Axis, col: "player" as Axis, cell: null as { r: string; c: string } | null };
 function matrixView(): Node {
-  const by = "players" as const; const m = countMatrix(filterEvents(C.st.events, { cats: [], players: [], tags: C.filter.tags }), by);
-  const wrap = el("div", { class: "cmatrix" });
-  if (!m.cols.length) { wrap.append(el("p", { class: "muted", text: "Oyuncu ya da etiket eklenmiş olay yok." })); return wrap; }
-  const t = el("table", { id: "matrix" }); const hr = el("tr", {}, [el("th")]);
-  m.cols.forEach((c) => { const p = C.st.roster.find((x) => x.id === c); hr.append(el("th", { text: p ? `${p.team}${p.no}` : c, title: p ? playerLabel(p) : c })); }); t.append(hr);
-  C.st.buttons.filter((b) => m.rows.has(b.id)).forEach((b) => {
-    const tr = el("tr", {}, [el("th", { text: b.name })]);
-    m.cols.forEach((c) => { const n = m.rows.get(b.id)!.get(c) || 0; const td = el("td", { text: n ? String(n) : "", "data-n": String(n) }); if (n) td.addEventListener("click", () => { C.filter.cats = [b.id]; C.filter.players = [c]; emitCode(false); rerender(); }); tr.append(td); });
-    t.append(tr);
-  }); wrap.append(t); return wrap;
+  const wrap = el("div", { class: "cmatrix", id: "matrixBox" });
+  const axes = axisList(C.st);
+  const sel = (id: string, val: Axis, label: string, set: (a: Axis) => void) => {
+    const s = el("select", { id, "aria-label": label }, axes.map((a) => el("option", { value: a.axis, text: a.label }))) as HTMLSelectElement; s.value = val;
+    s.addEventListener("change", () => { set(s.value as Axis); mx.cell = null; C.filter.ids = null; emitCode(false); rerender(); });
+    return el("label", {}, [document.createTextNode(label), s]);
+  };
+  const m = buildMatrix(C.st.events, mx.row, mx.col, C.st);
+  const nm = (a: Axis) => axes.find((x) => x.axis === a)?.label || a;
+  wrap.append(el("div", { class: "mxbar" }, [
+    sel("mxRow", mx.row, "Satır", (a) => { mx.row = a; }), sel("mxCol", mx.col, "Sütun", (a) => { mx.col = a; }),
+    el("button", { type: "button", id: "mxCsv", class: "sm", text: "CSV", title: "Tabloyu CSV olarak indir", onclick: () => void platform.deliverFile(`veri_matrisi_${Date.now()}.csv`, "\uFEFF" + matrixCsv(m, nm(mx.row), nm(mx.col))) }),
+  ]));
+  if (!m.rows.length) { wrap.append(el("p", { class: "muted", text: "Henüz olay yok." })); return wrap; }
+  const t = el("table", { id: "matrix" }); const hr = el("tr", {}, [el("th", { text: `${nm(mx.row)} \\ ${nm(mx.col)}` })]);
+  m.cols.forEach((c) => hr.append(el("th", { text: c.label, title: c.label }))); hr.append(el("th", { class: "tot", text: "Toplam" })); t.append(hr);
+  m.rows.forEach((r, i) => {
+    const tr = el("tr", { "data-row": r.v }, [el("th", { text: r.label })]);
+    m.cols.forEach((c, j) => {
+      const n = m.n[i][j], on = mx.cell?.r === r.v && mx.cell?.c === c.v;
+      const td = el("td", { text: n ? String(n) : "", "data-n": String(n), "data-r": r.v, "data-c": c.v, class: on ? "on" : "", style: `--k:${m.max ? n / m.max : 0}` });
+      if (n) td.addEventListener("click", () => { mx.cell = { r: r.v, c: c.v }; C.filter.cats = []; C.filter.players = []; C.filter.tags = []; C.filter.ids = [...m.ids[i][j]]; emitCode(false); rerender(); });
+      tr.append(td);
+    });
+    tr.append(el("td", { class: "tot", text: String(m.rowTot[i]), "data-n": "0" })); t.append(tr);
+  });
+  const fr = el("tr", {}, [el("th", { class: "tot", text: "Toplam" })]); m.colTot.forEach((n) => fr.append(el("td", { class: "tot", text: String(n), "data-n": "0" }))); fr.append(el("td", { class: "tot", text: String(m.total), "data-n": "0" })); t.append(fr);
+  wrap.append(t);
+  if (mx.cell && C.filter.ids) {
+    const evs = C.st.events.filter((e) => C.filter.ids!.includes(e.id));
+    wrap.append(el("div", { class: "mxcell", id: "mxCell" }, [
+      el("span", { text: `${evs.length} olay süzüldü` }),
+      el("button", { type: "button", id: "mxAddClips", class: "sm", text: "Playlist'e ekle", title: "Bu hücredeki olayları aktif oynatma listesine klip olarak ekler", onclick: () => { const n = addEventsAsClips(evs); toast(`${n} klip eklendi`); } }),
+      el("button", { type: "button", id: "mxClear", class: "sm", text: "Süzgeci temizle", onclick: () => { mx.cell = null; C.filter.ids = null; emitCode(false); rerender(); } }),
+    ]));
+  }
+  return wrap;
 }
 
 function fileOps() {
@@ -237,7 +278,7 @@ function rerender() {
   if (!host) return;
   const scrollTop = host.parentElement?.scrollTop || 0;
   const active = document.activeElement as HTMLElement | null;
-  if (active && host.contains(active) && ["INPUT", "SELECT"].includes(active.tagName) && (active as HTMLInputElement).type !== "color") return;   // yazarken panel yeniden kurulmasın
+  if (active && host.contains(active) && active.tagName === "INPUT" && ["text", "number"].includes((active as HTMLInputElement).type)) return;   // yazarken panel yeniden kurulmasın
   host.textContent = "";
   const editBtn = el("button", { type: "button", class: "sm", id: "codeEdit", "aria-pressed": String(C.edit), text: C.edit ? "Bitti" : "Düzenle", onclick: (e: Event) => { e.preventDefault(); C.edit = !C.edit; rerender(); } });
   host.append(
@@ -247,12 +288,12 @@ function rerender() {
     section("players", "Oyuncular", [playersView()]),
   );
   const ev = eventView(); if (ev) host.append(section("event", "Seçili olay", [ev]));
-  host.append(section("roster", "Kadro", [rosterView()]), section("filter", "Olaylar ve süzgeç", [filterView()]), section("matrix", "Veri sayımı (kod × oyuncu)", [matrixView()]));
+  host.append(section("roster", "Kadro", [rosterView()]), section("filter", "Olaylar ve süzgeç", [filterView()]), section("matrix", "Veri matrisi", [matrixView()]));
   host.append(section("files", "İçe / dışa aktar", [fileOps()]));
   if (host.parentElement) host.parentElement.scrollTop = scrollTop;
 }
 export function initCodePanel() {
-  host = $("codePanel");
+  host = $("codePanel"); C.sticky = platform.prefs.get("tac-sticky") === "1";
   ($("codeImport") as HTMLInputElement).addEventListener("change", (e) => { const i = e.target as HTMLInputElement; const f = i.files?.[0]; if (f) void importFile(f); i.value = ""; });
   onCodeChange(rerender); rerender();
 }

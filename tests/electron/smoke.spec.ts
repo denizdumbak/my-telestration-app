@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
@@ -18,7 +19,7 @@ test("1. uygulama açılır: güvenlik ayarları, yerel yazı tipleri, uzak iste
     expect(await page.title()).toBe("Taktik Alan Çizici");
     const env = await page.evaluate(() => ({ bridge: !!(window as unknown as { tac?: { isElectron: boolean } }).tac?.isElectron, req: typeof (window as unknown as { require?: unknown }).require, proc: typeof (window as unknown as { process?: unknown }).process, keys: Object.keys((window as unknown as { tac: object }).tac).sort() }));
     expect(env.bridge).toBe(true); expect(env.req).toBe("undefined"); expect(env.proc).toBe("undefined");
-    expect(env.keys).toEqual(["exportFile", "isElectron", "media", "onMenu", "onOpen", "prefs", "project", "ready", "version"]);
+    expect(env.keys).toEqual(["exportFile", "isElectron", "media", "onMenu", "onOpen", "prefs", "present", "project", "ready", "version"]);
     const wp = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0].webContents; return { sandboxed: (w as unknown as { isSandboxed?: () => boolean }).isSandboxed?.() ?? null, menu: true }; });
     if (wp.sandboxed !== null) expect(wp.sandboxed).toBe(true);
     // yazı tipleri pakete gömülü ve yüklenir
@@ -150,7 +151,7 @@ test("9. kodlama (Faz 3a): kısayolla olay kaydı, proje kaydı ve yeniden açı
     let e = await ev(); expect(e.map((x) => x.cat)).toEqual(["sut", "gol"]); expect(e[0].t0).toBeCloseTo(2, 1); expect(e[0].t1).toBeCloseTo(14, 1);
     await expect(page.locator(".ev-row[data-cat=sut] .ev-bar")).toHaveCount(1);
     await page.keyboard.press("Control+s"); await expect.poll(() => fs.existsSync(proj)).toBe(true);
-    const saved = JSON.parse(fs.readFileSync(proj, "utf8")); expect(saved.schemaVersion).toBe(6); expect(saved.code.events).toHaveLength(2);
+    const saved = JSON.parse(fs.readFileSync(proj, "utf8")); expect(saved.schemaVersion).toBe(7); expect(saved.code.events).toHaveLength(2);
     // CSV: panelden dışa aktar → yerel kayıt penceresi → diske yazılır
     await page.click('summary:has-text("İçe / dışa aktar")'); await page.click("#expCsv");
     await expect.poll(() => fs.existsSync(csv) && fs.statSync(csv).size, { timeout: 15_000 }).toBeGreaterThan(40);
@@ -159,6 +160,40 @@ test("9. kodlama (Faz 3a): kısayolla olay kaydı, proje kaydı ve yeniden açı
     await page.evaluate(() => { (window as unknown as { __tac: { code: { st: { events: unknown[] } } } }).__tac.code.st.events.length = 0; });
     await stubDialogs(app, { open: [proj] }); await page.keyboard.press("Control+o");
     await expect.poll(async () => (await ev()).length, { timeout: 20_000 }).toBe(2);
+    expect(L.errors).toEqual([]);
+  } finally { await L.close(); }
+});
+
+test("10. klipler (Faz 3b): oynatma listesi MP4 diske yazılır (süre = plan), Sun modu tam ekrana geçip döner, klipler projeyle kaydedilir", async () => {
+  const L = await launch(); const dir = tmp(); const out = path.join(dir, "liste.mp4"), proj = path.join(dir, "k.tac");
+  const FIX30 = path.resolve(process.cwd(), "tests/fixtures/pitch30.mp4");
+  try {
+    const { page, app } = L;
+    await stubDialogs(app, { open: [FIX30], save: [out, proj] });
+    await menuCmd(app, "Görüntü / video aç…");
+    await page.waitForFunction(() => document.body.classList.contains("vmode"), null, { timeout: 20_000 });
+    await page.evaluate(() => {
+      const t = (window as any).__tac;
+      t.clips.st = { lists: [{ id: 1, name: "Liste", clips: [{ id: 1, name: "A", note: "n", t0: 1, t1: 3, evId: null, draw: true }, { id: 2, name: "B", note: "", t0: 10, t1: 12.5, evId: null, draw: true }], trans: "fade", transSec: 0.5, cards: true, cardSec: 1.5 }], active: 1, seq: 5 };
+      t.emitClips(false);
+    });
+    await page.click(".tabs [data-tab=clips]");
+    const plan = await page.evaluate(() => +(document.getElementById("plTotal") as HTMLElement).dataset.total!);
+    expect(plan).toBeCloseTo(2 + 2.5 + 0.5 + 2 * 1.5, 3);
+    await page.click("#plExport");
+    await expect.poll(() => fs.existsSync(out) && fs.statSync(out).size, { timeout: 120_000 }).toBeGreaterThan(20_000);
+    expect(fs.existsSync(out + ".part")).toBe(false);
+    const dur = +(await import("node:child_process")).execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out]).toString().trim();
+    expect(Math.abs(dur - plan)).toBeLessThanOrEqual(1 / 30 + 0.012);
+    // Sun: tam ekran (tek ekranda aynı ekranda), klip değişir, çıkınca pencere eski hâline döner
+    await page.click(".modes [data-mode=present]"); await expect(page.locator("#presName")).toHaveText("A");
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())).toBe(true);
+    await page.keyboard.press("ArrowRight"); await expect(page.locator("#presName")).toHaveText("B");
+    await page.keyboard.press("x");
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())).toBe(false);
+    // klipler projeyle gider
+    await page.keyboard.press("Control+s"); await expect.poll(() => fs.existsSync(proj)).toBe(true);
+    const saved = JSON.parse(fs.readFileSync(proj, "utf8")); expect(saved.schemaVersion).toBe(7); expect(saved.clips.lists[0].clips).toHaveLength(2);
     expect(L.errors).toEqual([]);
   } finally { await L.close(); }
 });

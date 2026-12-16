@@ -44,17 +44,29 @@ describe("proje şeması sürümü (v2.2)", () => {
 });
 
 import { newCodeState, press } from "../code/model";
+describe("proje şeması v7 (v2.6, klipler)", () => {
+  it("v6 projesi (clips yok) açılır; v7 klipler gidiş-dönüş yapar; daha yeni şema reddedilir", () => {
+    const v6 = JSON.stringify({ app: "taktik-alan-cizici", v: 3, schemaVersion: 6, mode: "video", videoName: "x.mp4", W: 640, H: 360, teams: { A: "#fff", B: "#000" }, seq: 3, sens: 50, range: [], stops: [] });
+    const d = parseProject(v6) as unknown as { clips?: unknown; schemaVersion: number };
+    expect(d.schemaVersion).toBe(7); expect(d.clips).toBeUndefined();
+    const clips = { lists: [{ id: 1, name: "L", clips: [{ id: 2, name: "k", note: "", t0: 1, t1: 4, evId: null, draw: true }], trans: "fade" as const, transSec: 0.5, cards: true, cardSec: 2 }], active: 1, seq: 3 };
+    const r = parseProject(serializeVideoProject({ videoName: "a.mp4", W: 640, H: 360, teams: { A: "#fff", B: "#000" }, seq: 2, sens: 50, stops: [], clips })) as unknown as { clips: typeof clips };
+    expect(r.clips).toEqual(clips);
+    expect(() => parseProject(JSON.stringify({ app: "taktik-alan-cizici", v: 3, schemaVersion: 8, mode: "video" }))).toThrow("newer-version");
+  });
+});
+
 describe("proje şeması v6 (v2.5, kodlama)", () => {
   const teams = { A: "#fff", B: "#000" };
   it("kod durumu (şablon, kadro, olaylar) gidiş-dönüş yapar", () => {
     const code = newCodeState(); code.roster.push({ id: "A9", team: "A", no: 9, name: "Ali", pos: "ST" });
     press(code, code.buttons[3], 12, 100, { tags: ["Başarılı"], players: ["A9"] });
     const d = parseProject(serializeVideoProject({ videoName: "a.mp4", W: 640, H: 360, teams, seq: 2, sens: 50, stops: [], code })) as unknown as { code: typeof code; schemaVersion: number };
-    expect(d.schemaVersion).toBe(6); expect(d.code).toEqual(code);
+    expect(d.schemaVersion).toBe(7); expect(d.code).toEqual(code);
   });
   it("v5 projesi (kodlama alanı yok) açılır ve v6'ya yükseltilir", () => {
     const v5 = JSON.stringify({ app: "taktik-alan-cizici", v: 3, schemaVersion: 5, mode: "video", videoName: "x.mp4", W: 640, H: 360, teams, seq: 3, sens: 50, range: [], stops: [], calib: null });
     const d = parseProject(v5) as unknown as { code?: unknown; schemaVersion: number; stops: unknown[] };
-    expect(d.schemaVersion).toBe(6); expect(d.code).toBeUndefined(); expect(d.stops).toEqual([]);
+    expect(d.schemaVersion).toBe(7); expect(d.code).toBeUndefined(); expect(d.stops).toEqual([]);
   });
 });

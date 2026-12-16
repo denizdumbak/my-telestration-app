@@ -9,6 +9,8 @@ import { $ } from "./dom";
 import { placeAll, setDock } from "./docks";
 import { renderTimelineLayout, updateTimeline } from "../video/timeline";
 import { emitCode } from "../code/store";
+import { enterPresent, exitPresent } from "../present/present";
+import { refreshClipsPanel } from "../clips/panel";
 
 export interface LayoutPrefs { rightW: number; tlH: number; right: boolean; tl: boolean; toolbar: boolean; tab: string }
 export const PREF_LAYOUT = "tac-layout", PREF_FOCUS = "tac-focus";
@@ -49,6 +51,7 @@ export function showTab(name: string) {
   document.querySelectorAll<HTMLElement>(".tabs [role=tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
   document.querySelectorAll<HTMLElement>(".tabbody").forEach((p) => { p.hidden = p.dataset.tab !== name; });
   if (L.tab !== name) { L.tab = name; save(); }
+  if (name === "clips") refreshClipsPanel();
 }
 function initTabs() {
   const tabs = [...document.querySelectorAll<HTMLElement>(".tabs [role=tab]")];
@@ -101,13 +104,16 @@ const MODE_INFO: Record<string, { title: string; text: string; icon: string }> =
 };
 export function setMode(m: "code" | "draw" | "present") {
   if (S.mode === m) return;
+  const was = S.mode;
+  if (was === "present") exitPresent();
   stopEngine(); S.mode = m; document.body.dataset.mode = m;
   document.querySelectorAll<HTMLElement>(".modes [role=tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.mode === m)));
   const scr = $("modeScreen"), info = MODE_INFO[m];
-  scr.hidden = m !== "present";
-  if (m === "code") { showTab("code"); emitCode(false); } else if (S.mode !== "draw" || m === "draw") emitCode(false);
-  if (info && m === "present") $("modeSoon").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${info.icon}</svg><strong>${info.title} modu</strong><span class="tag">Yakında · Faz 3</span><p>${info.text}</p><p>Çizmeye devam etmek için üstten <b>Çiz</b> sekmesine dön.</p>`;
-  if (m === "draw") requestAnimationFrame(() => { fitCanvas(); render(); });
+  scr.hidden = true;
+  void scr; void info;
+  if (m === "code") { showTab("code"); emitCode(false); } else emitCode(false);
+  if (m === "present") enterPresent();
+  else requestAnimationFrame(() => { fitCanvas(); render(); });
 }
 function initModes() {
   document.querySelectorAll<HTMLElement>(".modes [role=tab]").forEach((t) => t.addEventListener("click", () => setMode(t.dataset.mode as "code" | "draw" | "present")));

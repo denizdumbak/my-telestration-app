@@ -102,7 +102,7 @@ test.describe("kodlama (Faz 3a)", () => {
   test("proje v6 kaydı: olaylar ve kadro projeyle geri gelir; v5 projesi açılır", async ({ page }) => {
     await codeMode(page); await seek(page, 5); await page.keyboard.press("4");
     const json = await page.evaluate(() => (window as unknown as { __tac: { projectData(): string } }).__tac.projectData());
-    const d = JSON.parse(json); expect(d.schemaVersion).toBe(6); expect(d.code.events).toHaveLength(1);
+    const d = JSON.parse(json); expect(d.schemaVersion).toBe(7); expect(d.code.events).toHaveLength(1);
     // v5 (kodsuz) dosya aynı videoyla açılınca olaylar sıfırlanır ve uygulama hata vermez
     const v5 = { ...d, schemaVersion: 5 }; delete v5.code;
     await page.evaluate((txt) => (window as unknown as { __tac: { openProject(f: File): void } }).__tac.openProject(new File([txt], "eski.json")), JSON.stringify(v5));

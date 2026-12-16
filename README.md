@@ -92,7 +92,7 @@ Dosya açma/kaydetme, indirme/dışa aktarma, tercih saklama, "açılışta dosy
 - Nesne tipi (`Obj`) gevşek tiplidir (türe göre değişen alanlar); sıkı birleşik tipler sonraki işlerden biri.
 - MP4 dışa aktarma Chromium tabanlı tarayıcı ister; WebCodecs yoksa gerçek zamanlı kayda (MediaRecorder) düşer. Google Fonts çevrimiçi yüklenir; çevrimdışıyken yedek yazı tipleri kullanılır.
 
-## Masaüstü uygulaması (Electron, v2.5.0)
+## Masaüstü uygulaması (Electron, v2.6.0)
 
 Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana süreç, preload, menü, ayarlar, güncelleyici).
 
@@ -116,3 +116,12 @@ Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana sür
 - **Zaman çizelgesi**: her kod ayrı satır; olay sürüklenir, kenarlardan boyutlanır, tıklayınca o ana gidilir. **Süzgeç**: kod, oyuncu, etiket (grup içinde "ya da", gruplar arasında "ve"). Veri sayımı: kod × oyuncu.
 - **Dosyalar**: olaylar CSV (UTF-8, virgül), Sportscode/LongoMatch uyumlu XML (`<instance>` start/end/code/label), kod şablonu JSON; hepsi içe de aktarılır. Proje şeması **v6** (`code`: şablon, etiketler, kadro, olaylar); v2–v5 projeler açılır.
 - Test: `npm test` (Vitest), `npm run test:e2e` (Playwright, kodlama testleri `tests/e2e/code.spec.ts`; 30 sn'lik video `scripts/make-fixture-30.sh`).
+
+## Klipler, sunum ve veri matrisi (v2.6.0, Faz 3b)
+- **Klipler** sekmesi: birden çok oynatma listesi. Klip; seçili olaydan, süzgeçteki tüm olaylardan (toplu), veri matrisi hücresinden ya da elle giriş/çıkış işaretlerinden oluşur. Klipler sürükle-bırakla (ya da ↑↓) sıralanır; her klibe ad, not, giriş/çıkış noktası verilir. Aralıktaki durak ve aralık çizimleri klibe otomatik bağlıdır ("çizimler dahil" kutusuyla kapatılır).
+- **MP4 dışa aktarma**: tek dosya, WebCodecs hattı. Klipler arası *kesme* ya da *solma* (0,3–1 sn siyaha), isteğe bağlı **başlık kartı** (klip adı + not, 1–6 sn). Süre = klip süreleri + klibe giren duraklar + geçişler + kartlar (panel toplamı gösterir).
+- **Sun modu**: liste tam ekran oynar (Electron'da ikinci ekran varsa orada). ←/→ klip, Boşluk oynat/durdur (durakta devam), 1/2/3 ya da L/P/H: lazer (2 sn'de söner) / geçici kalem / geçici halka, Esc: geçici çizimleri temizle, S: yan şerit, F: tam ekran, X: çık. Geçici çizimler ayrı bir katmanda yaşar; projeye ve dışa aktarmaya girmez.
+- **Veri matrisi** (Kod sekmesi): satır ve sütun ekseni seçilir (kod, oyuncu, tüm etiketler, her etiket grubu: bölge, koridor…). Hücreye tıklayınca olaylar süzülür; "Playlist'e ekle" ile klip olur; CSV olarak indirilir.
+- **Yapışkan seçim** (Kod sekmesi, Etiketler): açıkken seçilen etiket ve oyuncular her yeni olaya uygulanır ve Esc gerekmeden kalır; seçili olay kendi bölümünde düzenlenir.
+- Durak ↔ aralık dönüşümü artık geri alınır / yinelenir. Proje şeması **v7** (`clips`); v2–v6 projeler açılır.
+- Test: `tests/e2e/clips.spec.ts` (klip, ffprobe süre, sunum, matris, sticky, v6 açılışı), `perf.spec.ts` (1080p sunum p95), `tests/electron/smoke.spec.ts` #10 (diske export).

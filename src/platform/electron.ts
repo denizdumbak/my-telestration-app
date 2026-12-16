@@ -25,6 +25,10 @@ export function createElectronPlatform(bridge: TacBridge, ui: PlatformUi): Platf
   bridge.onMenu((c) => menuCb?.(c));
 
   return {
+    present: {
+      async enter() { const r = await bridge.present.enter(); return { second: !!r.second }; },
+      async exit() { await bridge.present.exit(); },
+    },
     kind: "electron",
     canSaveInPlace: true,
     async saveProject(req: ProjectSaveRequest): Promise<ProjectSaveResult | null> {

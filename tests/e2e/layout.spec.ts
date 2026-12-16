@@ -47,16 +47,17 @@ test.describe("yeni düzen: duman testleri (1400x800)", () => {
     await expect(page.locator("#props")).toBeVisible();
     await page.click(".tabs [data-tab=layers]"); await expect(page.locator("#layers")).toBeVisible(); await expect(page.locator("#props")).toBeHidden();
     await page.click(".tabs [data-tab=code]"); await expect(page.locator("#tab-code")).toContainText("Kod düğmeleri");
-    await page.click(".tabs [data-tab=clips]"); await expect(page.locator("#tab-clips")).toContainText("Klipler");
+    await page.click(".tabs [data-tab=clips]"); await expect(page.locator("#tab-clips")).toContainText("Liste");
     await page.click(".tabs [data-tab=props]"); await expect(page.locator("#keyOn")).toBeVisible();
   });
 
-  test("Kodla (v2.5: gerçek mod) / Sun (3b'ye kadar yer tutucu); Çiz'e dönünce çizim çalışır, kodla ve sun modunda araç kısayolları kapalı", async ({ page }) => {
+  test("Kodla (v2.5: gerçek mod) / Sun (v2.6: gerçek sunum ekranı); Çiz'e dönünce çizim çalışır, kodla ve sun modunda araç kısayolları kapalı", async ({ page }) => {
     await openApp(page);
     await page.click(".modes [data-mode=code]"); await expect(page.locator("#modeScreen")).toBeHidden(); await expect(page.locator("#codePanel .cbtn")).toHaveCount(10);
     await page.keyboard.press("h"); await expect(page.locator("#tools button[data-tool=ring]")).toHaveAttribute("aria-pressed", "false");
-    await page.click(".modes [data-mode=present]"); await expect(page.locator("#modeScreen")).toContainText("Sun");
-    await page.click(".modes [data-mode=draw]"); await expect(page.locator("#modeScreen")).toBeHidden();
+    await page.click(".modes [data-mode=present]"); await expect(page.locator("#pres")).toBeVisible(); await expect(page.locator("#presEmpty")).toBeVisible();
+    await page.keyboard.press("h"); await expect(page.locator("#presTools [data-ptool=ring]")).toHaveAttribute("aria-pressed", "true");   // Sun'da h = geçici halka
+    await page.click("#presExit"); await expect(page.locator("#pres")).toBeHidden();   // Sun'da üst çubuk gizlidir, çıkış düğmesi ya da X await expect(page.locator("#tools button[data-tool=ring]")).toHaveAttribute("aria-pressed", "false");
     await page.keyboard.press("h"); await expect(page.locator("#tools button[data-tool=ring]")).toHaveAttribute("aria-pressed", "true");
   });
 

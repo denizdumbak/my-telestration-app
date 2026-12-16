@@ -30,6 +30,7 @@ const bridge: TacBridge = {
     end: (id) => ipcRenderer.invoke("export:end", String(id)),
     abort: (id) => ipcRenderer.invoke("export:abort", String(id)),
   },
+  present: { enter: () => ipcRenderer.invoke("present:enter"), exit: () => ipcRenderer.invoke("present:exit") },
   onMenu(cb) { ipcRenderer.on("menu:command", (_e, cmd: string) => cb(String(cmd))); },
   onOpen(cb) { ipcRenderer.on("app:open", (_e, item: OpenedPayload) => cb(item)); },
   ready() { ipcRenderer.send("app:renderer-ready"); },

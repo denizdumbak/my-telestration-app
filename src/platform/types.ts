@@ -48,6 +48,8 @@ export interface Platform {
   itemFromDrop?(f: File): Promise<ExternalItem | null>;
   /** (Masaüstü) Uygulama dışından (çift tıklama, son açılanlar, ikinci örnek) gelen öğeler. */
   onOpenItem?(cb: (item: ExternalItem) => void): void;
+  /** Sunum: tam ekran. Masaüstünde ikinci ekran varsa pencere oraya taşınır. */
+  present?: { enter(): Promise<{ second: boolean }>; exit(): Promise<void> };
   /** Çevrimdışı çalışma (service worker vb.). */
   enableOffline(): void;
   /** Küçük tercih deposu (menü konumları vb.). */

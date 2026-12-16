@@ -25,8 +25,13 @@ export interface CodeEvent {
 export interface CodeState {
   buttons: CodeButton[]; tagGroups: TagGroup[]; roster: Player[]; events: CodeEvent[]; seq: number;
 }
-export interface CodeFilter { cats: string[]; players: string[]; tags: string[] }
-export const emptyFilter = (): CodeFilter => ({ cats: [], players: [], tags: [] });
+export interface CodeFilter {
+  cats: string[]; players: string[]; tags: string[];
+  /** Veri matrisi hücresi: yalnızca bu olay kimlikleri (null = kapalı). */
+  ids?: number[] | null;
+}
+export const emptyFilter = (): CodeFilter => ({ cats: [], players: [], tags: [], ids: null });
+export const filterActive = (f: CodeFilter) => f.cats.length + f.players.length + f.tags.length > 0 || !!f.ids;
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -56,6 +61,7 @@ export function press(st: CodeState, b: CodeButton, t: number, dur: number, arme
 
 /** Süzgeç: seçili kategori, oyuncu ve etiketlerden her grup içinde "ya da", gruplar arasında "ve". Boş grup = hepsi. */
 export function matches(e: CodeEvent, f: CodeFilter): boolean {
+  if (f.ids && !f.ids.includes(e.id)) return false;
   if (f.cats.length && !f.cats.includes(e.cat)) return false;
   if (f.players.length && !e.players.some((p) => f.players.includes(p))) return false;
   if (f.tags.length && !e.tags.some((x) => f.tags.includes(x))) return false;

@@ -33,7 +33,15 @@ export function createWebPlatform(ui: PlatformUi): Platform {
     });
   }
 
+  const kb = (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void>; unlock?(): void } }).keyboard;
   return {
+    present: {
+      async enter() {
+        try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); void kb?.lock?.(["Escape"])?.catch(() => {}); } catch (_) { /* tam ekran reddedilirse pencerede sunulur */ }
+        return { second: false };
+      },
+      async exit() { try { kb?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch (_) { /* yok say */ } },
+    },
     kind: inViewer ? "viewer" : "web",
     canSaveInPlace: canFS,
     async saveProject(req: ProjectSaveRequest): Promise<ProjectSaveResult | null> {

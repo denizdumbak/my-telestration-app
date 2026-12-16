@@ -8,6 +8,15 @@ export interface Launched { app: ElectronApplication; page: Page; userData: stri
 
 /** Uygulamayı yalıtılmış bir userData ile açar. TAC_ELECTRON_EXE verilirse paketlenmiş uygulama (AppImage vb.) çalıştırılır. */
 export async function launch(opts: { userData?: string; extraArgs?: string[] } = {}): Promise<Launched> {
+  // Konteynerde (GPU'suz, Xvfb) pencere ara sıra ilk açılışta boş kalır: açılış doğrulanamazsa uygulama kapatılıp aynı userData ile yeniden denenir (en çok 3 kez).
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const l = await launchOnce(opts).catch((e) => { lastErr = e; return null; });
+    if (l) return l;
+  }
+  throw lastErr;
+}
+async function launchOnce(opts: { userData?: string; extraArgs?: string[] }): Promise<Launched> {
   const userData = opts.userData || fs.mkdtempSync(path.join(os.tmpdir(), "tac-ud-"));
   const exe = process.env.TAC_ELECTRON_EXE;
   const common = ["--no-sandbox", "--disable-gpu", `--user-data-dir=${userData}`, ...(opts.extraArgs || [])];   // --no-sandbox: yalnızca konteynerde SUID sandbox yok; webPreferences.sandbox yine true
@@ -15,13 +24,15 @@ export async function launch(opts: { userData?: string; extraArgs?: string[] } =
     ...(exe ? { executablePath: exe, args: common } : { args: [".", ...common] }),
     env: { ...process.env, APPIMAGE_EXTRACT_AND_RUN: "1", TAC_DEVTOOLS: "0" } as Record<string, string>,
   });
-  // "Kaydedilmemiş değişiklikler" sorusu testlerde kapanışı kilitlemesin: "Kapat" seçilir
-  await app.evaluate(({ dialog }) => { (dialog as unknown as { showMessageBoxSync: () => number }).showMessageBoxSync = () => 0; });
-  const page = await app.firstWindow();
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await expect(page.locator("#cv")).toBeVisible({ timeout: 30_000 });
-  return { app, page, userData, errors, close: async () => { await app.close().catch(() => {}); } };
+  try {
+    // "Kaydedilmemiş değişiklikler" sorusu testlerde kapanışı kilitlemesin: "Kapat" seçilir
+    await app.evaluate(({ dialog }) => { (dialog as unknown as { showMessageBoxSync: () => number }).showMessageBoxSync = () => 0; });
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await expect(page.locator("#cv")).toBeVisible({ timeout: 20_000 });
+    return { app, page, userData, errors, close: async () => { await app.close().catch(() => {}); } };
+  } catch (e) { await app.close().catch(() => {}); throw e; }
 }
 /** Yerel diyalogları sahte yanıtlarla değiştirir (gerçek diyalog otomatikleştirilemez). */
 export async function stubDialogs(app: ElectronApplication, cfg: { open?: string[]; save?: string[] }) {

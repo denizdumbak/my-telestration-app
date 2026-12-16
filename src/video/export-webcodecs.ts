@@ -15,9 +15,11 @@ import { exportVideoRT } from "./export-rt";
 // Kaynağın her karesi kendi zaman damgasıyla kodlanır (kasma yok), duraklar kare kare üretilir, ses orijinal dosyadan alınır.
 let exportCancelFn: (() => void) | null = null;
 export function cancelExport(): boolean { if (exportCancelFn) { exportCancelFn(); return true; } return false; }
+/** Başka dışa aktarıcılar (oynatma listesi) iptal düğmesini bağlamak için. */
+export function setExportCancel(f: (() => void) | null) { exportCancelFn = f; }
 
 type Sel<M> = { mux: M; cfg: VideoEncoderConfig };
-async function pickVideoCodec(w: number, h: number, bitrate: number): Promise<Sel<"avc" | "vp9"> | null> {
+export async function pickVideoCodec(w: number, h: number, bitrate: number): Promise<Sel<"avc" | "vp9"> | null> {
   const avc = ["avc1.640033", "avc1.64002a", "avc1.640028", "avc1.4d002a", "avc1.4d0028", "avc1.42002a", "avc1.42001f"];
   const cands: ["avc" | "vp9", string][] = [...avc.map((c) => ["avc", c] as ["avc", string]), ["vp9", "vp09.00.41.08"], ["vp9", "vp09.00.40.08"]];
   for (const [mux, codec] of cands) {
@@ -26,14 +28,14 @@ async function pickVideoCodec(w: number, h: number, bitrate: number): Promise<Se
   }
   return null;
 }
-async function pickAudioCodec(ch: number): Promise<Sel<"aac" | "opus"> & { cfg: AudioEncoderConfig } | null> {
+export async function pickAudioCodec(ch: number): Promise<Sel<"aac" | "opus"> & { cfg: AudioEncoderConfig } | null> {
   for (const [mux, codec] of [["aac", "mp4a.40.2"], ["opus", "opus"]] as ["aac" | "opus", string][]) {
     const cfg: AudioEncoderConfig = { codec, sampleRate: 48000, numberOfChannels: ch, bitrate: 192000 };
     try { const r = await AudioEncoder.isConfigSupported(cfg); if (r && r.supported) return { mux, cfg } as never; } catch (_) { /* sıradaki */ }
   }
   return null;
 }
-async function decodeSourceAudio(): Promise<AudioBuffer | null> {
+export async function decodeSourceAudio(): Promise<AudioBuffer | null> {
   if (!S.videoFile) return null;
   try { const ac = new OfflineAudioContext(2, 48000, 48000); return await ac.decodeAudioData(await S.videoFile.arrayBuffer()); }
   catch (_) { return null; }   // ses izi yoksa ya da çözülemiyorsa sessiz çıktı

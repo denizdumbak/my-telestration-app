@@ -25,12 +25,23 @@ test("aralık çizimi: kenar sürüklenerek aralık ayarlanır; oynarken aralık
   await seekFraction(page, 0.06); expect((await ringPixels(page)).n).toBeLessThan(15);
   await seekFraction(page, 0.375); const inside = await ringPixels(page); expect(inside.n).toBeGreaterThan(60);
   await seekFraction(page, 0.8); expect((await ringPixels(page)).n).toBeLessThan(15);
-  // oynarken
+  // oynarken: sabit süre beklemek yerine, tuvaldeki karenin zamanı (__lastDrawT) ile pikselleri aynı görevde okuyup
+  // her örneği KENDİ zamanına göre değerlendiririz. Yük altında oynatma yavaşlasa da sonuç değişmez.
   await seekFraction(page, 0.02); await page.click("#vPlay");
-  await page.waitForFunction(() => (window as unknown as { __tac: { video: HTMLVideoElement } }).__tac.video.currentTime > 1.9, null, { timeout: 8000 });
-  const playingIn = await ringPixels(page); expect(playingIn.n).toBeGreaterThan(60);
-  await page.waitForFunction(() => (window as unknown as { __tac: { video: HTMLVideoElement } }).__tac.video.currentTime > 3.0, null, { timeout: 8000 });
-  expect((await ringPixels(page)).n).toBeLessThan(15);
+  const sample = () => page.evaluate(() => {
+    const w = window as unknown as { __lastDrawT?: number }, c = document.getElementById("cv") as HTMLCanvasElement, d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 170 && d[i + 2] < 80) n++;
+    return { t: w.__lastDrawT ?? -1, n };
+  });
+  let nIn = 0, nOut = 0; const deadline = Date.now() + 40_000;
+  while ((nIn < 3 || nOut < 3) && Date.now() < deadline) {
+    const s = await sample();
+    if (s.t >= o.t0 + 0.7 && s.t <= o.t1 - 0.4) { expect(s.n, `t=${s.t} aralık içinde halka görünmeli`).toBeGreaterThan(60); nIn++; }
+    else if (s.t > o.t1 + 0.4 || (s.t >= 0 && s.t < o.t0 - 0.1)) { expect(s.n, `t=${s.t} aralık dışında halka görünmemeli`).toBeLessThan(15); if (s.t > o.t1 + 0.4) nOut++; }   // giriş/çıkış animasyonu sırasındaki ara bölgeler değerlendirilmez
+    if (s.t > 3.8) break;
+    await page.waitForTimeout(30);
+  }
+  expect(nIn).toBeGreaterThanOrEqual(3); expect(nOut).toBeGreaterThanOrEqual(3);
   await page.click("#vPlay");
   expect(errors).toEqual([]);
 });
@@ -182,7 +193,7 @@ test("proje: eski (şema alanı olmayan) dosyalar açılır; yeni dosya schemaVe
   await page.keyboard.press("Control+s");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __fs: { writes: number } }).__fs.writes)).toBeGreaterThan(0);
   const saved = JSON.parse(await page.evaluate(() => (window as unknown as { __fs: { text: string } }).__fs.text));
-  expect(saved.schemaVersion).toBe(6); expect(saved.range).toHaveLength(1); expect(saved.range[0].kf).toHaveLength(2); expect(saved.stops).toHaveLength(1);
+  expect(saved.schemaVersion).toBe(7); expect(saved.range).toHaveLength(1); expect(saved.range[0].kf).toHaveLength(2); expect(saved.stops).toHaveLength(1);
   // sil, sonra aynı dosyayı aç: aralık çizimi ve anahtar kareler geri gelir
   await page.keyboard.press("Delete"); expect(await rangeObjs(page)).toHaveLength(0);
   await page.keyboard.press("Control+o");

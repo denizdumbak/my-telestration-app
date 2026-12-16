@@ -26,7 +26,10 @@ import { markDirty, openProject, openProjectDialog, projectData, saveProject } f
 import { initTimeline } from "./video/timeline";
 import { initCodePanel } from "./code/panel";
 import { initEventRows } from "./code/rows";
-import { C } from "./code/store";
+import { initClipsPanel } from "./clips/panel";
+import { initPresent, P as presentState, tmpCount } from "./present/present";
+import { K, emitClips } from "./clips/store";
+import { C, emitCode } from "./code/store";
 import { initDrawKind } from "./video/draw-kind";
 import { frameMaskStats } from "./render/frame-mask";
 import { setPlatform, platform } from "./platform";
@@ -83,7 +86,7 @@ function boot() {
   ]));
   $("modalClose").addEventListener("click", () => ($("modal").hidden = true));
 
-  initPanel(); initPointer(); initKeyboard(); initLoader(); initTimeline(); initDrawKind(); initCodePanel(); initEventRows(); initDocks(); initLayout();
+  initPanel(); initPointer(); initKeyboard(); initLoader(); initTimeline(); initDrawKind(); initCodePanel(); initEventRows(); initClipsPanel(); initPresent(); initDocks(); initLayout();
   window.addEventListener("resize", () => { fitCanvas(); render(); });
 
   buildTools(); syncTeams();
@@ -105,6 +108,6 @@ function boot() {
     void document.fonts.ready.then(() => { render(); placeAll(); });
   }
   // test ve hata ayıklama için küçük, salt okunur bir tanılama kancası
-  (window as unknown as { __tac?: unknown }).__tac = { state: S, code: C, projectData, setObjects, markDirty, video, frameMaskStats, openProject, drawPlayFrame, geo: { ringR, calAt, commitKey, toImage, toPitch, templatePoints }, measure: { measureDist, measureAngle, measureArea } };
+  (window as unknown as { __tac?: unknown }).__tac = { state: S, code: C, clips: K, emitClips, emitCode, present: presentState, tmpCount, projectData, setObjects, markDirty, video, frameMaskStats, openProject, drawPlayFrame, geo: { ringR, calAt, commitKey, toImage, toPitch, templatePoints }, measure: { measureDist, measureAngle, measureArea } };
 }
 boot();

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from "electron";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -113,6 +113,23 @@ function registerIpc() {
     return { name: path.basename(target), path: target };
   }));
 
+  // Sunum: ikinci ekran varsa pencere oraya taşınıp tam ekran yapılır, yoksa bulunduğu ekranda tam ekran olur
+  let prevBounds: Electron.Rectangle | null = null, prevFull = false;
+  ipcMain.handle("present:enter", guard(() => {
+    if (!win) return { second: false, screens: 1 };
+    const all = screen.getAllDisplays(), cur = screen.getDisplayMatching(win.getBounds());
+    const other = all.find((d) => d.id !== cur.id);
+    if (!prevBounds) { prevBounds = win.getBounds(); prevFull = win.isFullScreen(); }
+    if (other) { if (win.isFullScreen()) win.setFullScreen(false); win.setBounds(other.bounds); }
+    win.setFullScreen(true);
+    return { second: !!other, screens: all.length };
+  }));
+  ipcMain.handle("present:exit", guard(() => {
+    if (!win) return;
+    win.setFullScreen(prevFull);
+    if (prevBounds && !prevFull) win.setBounds(prevBounds);
+    prevBounds = null;
+  }));
   ipcMain.handle("export:begin", guard(async (e, filename: string) => {
     const dir = settings.get("exportDir") || app.getPath("videos");
     const ext = path.extname(String(filename)).slice(1).toLowerCase();

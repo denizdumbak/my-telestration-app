@@ -17,6 +17,7 @@ import { stepFrame } from "../video/stops";
 import { translateSelection } from "../core/model";
 import type { ToolId } from "../core/types";
 import { handleCodeKey } from "../code/keys";
+import { handlePresentKey } from "../present/present";
 
 export function initKeyboard() {
   window.addEventListener("keydown", (e) => {
@@ -33,6 +34,7 @@ export function initKeyboard() {
     // Yazı alanındayken Esc odağı bırakır: böylece G, H gibi araç kısayolları yeniden çalışır
     if (typing && e.key === "Escape") { target!.blur(); return; }
     if (typing) return;
+    if (S.mode === "present") { handlePresentKey(e); return; }
     if (S.mode === "code" && handleCodeKey(e)) return;
     if (S.mode !== "draw") return;      // Kodla / Sun ekranlarında çizim kısayolları kapalı
     if (e.key === "Delete" || e.key === "Backspace") {

@@ -264,3 +264,41 @@ body.focus .timeline .needs-video { opacity: 1; }
 .calpts button, .calkeys button { padding: 1px 7px; font-size: 12px; }
 h2.sub { margin-top: 14px; }
 #vTrack .mk.cal { background: #FFB020; width: 9px; height: 9px; margin: 0 0 0 -4.5px; top: auto; bottom: 2px; border: 1px solid #1a1a1a; border-radius: 2px; }
+
+/* ============================================================
+   SUN MODU (Faz 3b): tam ekran sunum, üst tuval (#pcv), klip şeridi
+   ============================================================ */
+body.presenting .appbar, body.presenting .toolbar, body.presenting .split, body.presenting .rightpanel, body.presenting #transport, body.presenting .tlpanel, body.presenting .dock, body.presenting .mode-screen { display: none !important; }
+body.presenting .app { display: block; height: 100vh; background: #000; }
+body.presenting .workspace, body.presenting .mid, body.presenting .viewport { position: fixed; inset: 0; display: block; }
+body.presenting .stage { position: fixed; background: #000; }
+body.presenting #cv { pointer-events: none; box-shadow: none; cursor: none; }
+body.presenting .badge, body.presenting .hint { display: none !important; }
+.pcv { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; cursor: crosshair; touch-action: none; }
+.pcv[hidden] { display: none; }
+.pres { position: absolute; inset: 0; z-index: 8; pointer-events: none; font-family: var(--font-body); color: #f2f3f5; }
+.pres[hidden] { display: none; }
+.pres > * { pointer-events: auto; }
+.pres-top { position: absolute; top: 0; left: 0; right: 0; display: flex; gap: 6px; align-items: center; padding: 10px 14px; background: linear-gradient(#000a, #0000); transition: opacity .25s; }
+.pres-top button, .pres-strip, .pres-empty button { font: 600 13px var(--font-body); }
+.pres-top button { background: rgba(30, 32, 36, .85); color: #f2f3f5; border: 1px solid #3a3d44; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.pres-top button:hover { background: #2d3036; }
+.pres-top button[aria-pressed=true] { background: var(--accent); color: #04191a; border-color: transparent; }
+.pres-top .ptools { display: flex; gap: 6px; }
+body.pres-idle .pres-top { opacity: 0; pointer-events: none; } body.pres-idle.presenting #pcv { cursor: none; }
+.pres-strip { position: absolute; top: 58px; right: 12px; width: 250px; max-height: calc(100% - 180px); overflow: auto; background: rgba(16, 17, 20, .92); border: 1px solid #33363c; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pres-strip[hidden] { display: none; }
+.pres-strip ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.pres-strip li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; border: 1px solid transparent; }
+.pres-strip li:hover { background: #24272c; } .pres-strip li.on { background: var(--accent-soft); border-color: var(--accent); }
+.pres-strip li b { color: var(--muted); font: 600 11px var(--font-mono); } .pres-strip li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pres-strip li em { font-style: normal; font: 500 11px var(--font-mono); color: var(--muted); }
+.pres-strip .inl, .pres .inl { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #c4c8cf; }
+.pres-hud { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 28px 14px; background: linear-gradient(#0000, #000c); pointer-events: none !important; }
+.pres-hud .line { display: flex; gap: 14px; align-items: baseline; }
+.pres-hud strong { font: 700 28px var(--font-display); letter-spacing: .03em; }
+.pres-hud span { font: 500 13px var(--font-mono); color: #aeb4bd; } .pres-hud .st { margin-left: auto; color: var(--accent); }
+.pres-hud .note { font-size: 16px; color: #d6dae0; margin: 4px 0 8px; max-width: 70%; } .pres-hud .note:empty { display: none; }
+.pres-hud .bar { height: 3px; background: #ffffff30; border-radius: 2px; overflow: hidden; } .pres-hud .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.pres-empty { position: absolute; inset: 0; margin: auto; width: 440px; height: fit-content; text-align: center; background: rgba(16, 17, 20, .95); border: 1px solid #33363c; border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.pres-empty[hidden] { display: none; } .pres-empty strong { font: 700 22px var(--font-display); } .pres-empty p { margin: 0; color: #b6bcc5; line-height: 1.5; font-size: 14px; }
+.pres-empty button { background: var(--accent); color: #04191a; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; }

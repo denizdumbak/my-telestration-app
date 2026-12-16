@@ -2,6 +2,7 @@
 import { S } from "../core/state";
 import { video } from "../video/element";
 import { markDirty } from "../export/project-io";
+import { platform } from "../platform";
 import { type CodeButton, type CodeEvent, type CodeFilter, type CodeState, emptyFilter, newCodeState, press } from "./model";
 
 export const C = {
@@ -11,6 +12,8 @@ export const C = {
   sel: null as number | null,
   /** Sonraki olaya eklenecek etiket ve oyuncular (olay seçili değilken). */
   armed: { tags: [] as string[], players: [] as string[] },
+  /** Yapışkan seçim (Metrica "sticky descriptor"): etiket ve oyuncu seçimleri her zaman sonraki olaylara uygulanır ve basıştan sonra da kalır; Esc gerekmez. */
+  sticky: false,
   /** Düğme düzenleme görünümü. */
   edit: false,
   /** Son kayıt: testler ve ölçüm için. */
@@ -28,9 +31,9 @@ export const buttonById = (id: string) => C.st.buttons.find((b) => b.id === id);
 /** Düğmeye basış: olayı oluşturur/kapatır. Video yüklü değilse null. */
 export function recordPress(b: CodeButton): { ev: CodeEvent; closed: boolean } | null {
   const t = codeNow(); if (t == null) return null;
-  const selEv = eventById(C.sel);
+  const selEv = C.sticky ? undefined : eventById(C.sel);
   const r = press(C.st, b, t, video.duration || 0, selEv ? undefined : { tags: C.armed.tags, players: C.armed.players });
-  if (!selEv) { C.armed = { tags: [], players: [] }; }
+  if (!selEv && !C.sticky) { C.armed = { tags: [], players: [] }; }
   C.sel = r.ev.id; C.lastPress = { id: r.ev.id, at: performance.now() };
   emitCode();
   return r;
@@ -45,4 +48,8 @@ export function replaceState(next: Partial<CodeState> | null) {
   C.st.seq = Math.max(C.st.seq, ...C.st.events.map((e) => e.id + 1), 1);
   C.sel = null; C.armed = { tags: [], players: [] }; C.filter = emptyFilter(); emitCode(false);
 }
+export function setSticky(on: boolean, persist = true) {
+  C.sticky = on; if (persist) platform.prefs.set("tac-sticky", on ? "1" : "0"); emitCode(false);
+}
+export const clearArmed = () => { C.armed = { tags: [], players: [] }; emitCode(false); };
 export const serializeCode = (): CodeState => JSON.parse(JSON.stringify(C.st));

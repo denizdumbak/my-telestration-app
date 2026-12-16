@@ -25,6 +25,8 @@ export interface TacBridge {
     end(id: string): Promise<{ path: string }>;
     abort(id: string): Promise<void>;
   };
+  /** Sunum: pencereyi tam ekran yapar; ikinci ekran varsa oraya taşır. exit eski konumu geri getirir. */
+  present: { enter(): Promise<{ second: boolean; screens: number }>; exit(): Promise<void> };
   onMenu(cb: (cmd: string) => void): void;
   onOpen(cb: (item: OpenedPayload) => void): void;
   /** Ana süreç açılış öğelerini bu çağrıdan sonra iletir (renderer hazır). */
