@@ -1,0 +1,74 @@
+import { S } from "../core/state";
+import { TOL } from "../core/constants";
+import { drawScene } from "../render/motion";
+import { stopProgress } from "../render/stop-progress";
+import { bbox } from "../render/draw";
+import { renderAll } from "../render/overlay";
+import { ensureAudio, video } from "./element";
+import { commitStop, enterStop, exitStop } from "./stops";
+import { updateTimeline } from "./timeline";
+import type { Rec, Stop } from "../core/types";
+
+/** Bir durağı t = el saniyesindeki hâliyle tuvale çizer (önizleme ve dışa aktarma aynı fonksiyonu kullanır). */
+export function drawStopFrame(s: Stop, el: number) {
+  const keep = { objects: S.objects, img: S.img, maskCanvas: S.maskCanvas };
+  S.objects = s.objects; S.img = s.frame; S.maskCanvas = s.mask;
+  bbox.clear(); S.ctx.clearRect(0, 0, S.cv.width, S.cv.height);
+  try { drawScene(S.ctx, true, stopProgress(s, el)); }
+  finally { S.objects = keep.objects; S.img = keep.img; S.maskCanvas = keep.maskCanvas; }
+}
+
+export function startEngine(opts: { rec?: Rec } = {}) {
+  if (!S.videoMode || !video.duration || S.engine) return;
+  ensureAudio(); exitStop();
+  if (video.currentTime >= video.duration - TOL && !opts.rec) video.currentTime = 0;
+  const list = [...S.stops].sort((a, b) => a.t - b.t);
+  const done = new Set(list.filter((x) => x.t < video.currentTime - TOL).map((x) => x.id));
+  const engine = { list, done, frozen: null as { stop: Stop; start: number } | null, rec: opts.rec || null, raf: 0 };
+  S.engine = engine;
+  const step = (now: number) => {
+    if (S.engine !== engine) return;
+    if (engine.frozen) {
+      const f = engine.frozen, el = (now - f.start) / 1000;
+      drawStopFrame(f.stop, el);
+      if (el >= f.stop.hold) {
+        engine.done.add(f.stop.id); engine.frozen = null;
+        if (video.currentTime >= video.duration - 0.05) { finishEngine(); return; }
+        video.play().catch(() => {});
+      }
+    } else {
+      const nx = engine.list.find((x) => !engine.done.has(x.id));
+      if (nx && video.currentTime >= nx.t - TOL) { video.pause(); engine.frozen = { stop: nx, start: now }; drawStopFrame(nx, 0); }
+      else {
+        S.ctx.clearRect(0, 0, S.cv.width, S.cv.height); S.ctx.drawImage(video, 0, 0, S.cv.width, S.cv.height);
+        if (video.ended || (video.paused && video.currentTime >= video.duration - 0.05)) { finishEngine(); return; }
+      }
+    }
+    if (engine.rec) engine.rec.onProgress();
+    updateTimeline(true);
+    engine.raf = requestAnimationFrame(step);
+  };
+  const first = list.find((x) => !done.has(x.id));
+  if (!(first && video.currentTime >= first.t - TOL)) video.play().catch(() => {});
+  engine.raf = requestAnimationFrame(step);
+  updateTimeline();
+}
+function haltEngine(): Rec | null {
+  if (!S.engine) return null;
+  cancelAnimationFrame(S.engine.raf); video.pause();
+  const rec = S.engine.rec; S.engine = null; return rec;
+}
+export function stopEngine() { const rec = haltEngine(); if (rec) rec.cancel(); if (S.videoMode) { renderAll(); updateTimeline(); } }
+function finishEngine() { const rec = haltEngine(); if (rec) rec.finish(); renderAll(); updateTimeline(); }
+export function previewStop(s: Stop) {
+  if (S.engine) return;
+  commitStop(); const t0 = performance.now();
+  const engine = { raf: 0, rec: null, preview: true };
+  S.engine = engine;
+  const stepP = (now: number) => {
+    if (S.engine !== engine) return;
+    const el = (now - t0) / 1000; drawStopFrame(s, el);
+    if (el < s.hold) engine.raf = requestAnimationFrame(stepP); else { S.engine = null; enterStop(s); }
+  };
+  engine.raf = requestAnimationFrame(stepP);
+}

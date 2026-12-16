@@ -1,0 +1,207 @@
+import { S } from "../core/state";
+import { defaults, FONTS, GROUND_DEFAULT, SWATCHES, TYPE_NAMES } from "../core/constants";
+import { col } from "../core/color";
+import { deleteSelection, duplicate, moveLayer, ringOp, ringSw, select, selected } from "../core/model";
+import { snap } from "../core/history";
+import { render, renderAll } from "../render/overlay";
+import { scheduleMask } from "../render/mask";
+import { setTool } from "../tools/toolbar";
+import { $, el, field } from "./dom";
+import type { Obj } from "../core/types";
+
+// ================= panel =================
+let propSnapTaken = false;
+export const resetPropSnap = () => { propSnapTaken = false; };
+type Target = Record<string, unknown>;
+
+function targets(): Target[] {
+  const list = selected();
+  if (list.length) return list.every((o) => o.type === list[0].type) ? list : [];
+  return defaults[S.tool] ? [defaults[S.tool]] : [];
+}
+function setProp(key: string, val: unknown, live?: boolean) {
+  const list = selected(), ts = targets(); if (!ts.length) return;
+  if (list.length && !propSnapTaken) { snap(); propSnapTaken = true; }
+  ts.forEach((t) => (t[key] = val));
+  if (list.length && list[0].type === S.tool && defaults[S.tool] && key !== "text") defaults[S.tool][key] = val;
+  if (!live) propSnapTaken = false;
+  render(); if (!live) { buildProps(); buildLayers(); }
+}
+function applyPreset(v: Record<string, unknown>) {
+  const list = selected(); if (list.length) snap();
+  targets().forEach((t) => Object.assign(t, v));
+  if (list.length && list[0].type === S.tool) Object.assign(defaults[S.tool], v);
+  renderAll();
+}
+const seg = (t: Target, key: string, opts: [unknown, string][]) => el("div", { class: "seg" }, opts.map(([v, lab]) => el("button", { type: "button", "aria-pressed": String(t[key] === v), text: lab, onclick: () => setProp(key, v) })));
+function swatches(t: Target, key: string) {
+  const box = el("div", { class: "sw" });
+  SWATCHES.forEach(([v, lab]) => {
+    const b = el("button", { type: "button", title: lab, "aria-label": lab, "aria-pressed": String(t[key] === v) });
+    b.style.background = col(v);
+    if (v.startsWith("@")) b.append(el("span", { class: "t", text: v[1] }));
+    b.addEventListener("click", () => setProp(key, v));
+    box.append(b);
+  });
+  const ci = el("input", { type: "color", title: "Özel renk", "aria-label": "Özel renk" });
+  ci.value = /^#[0-9a-f]{6}$/i.test(col(t[key] as string)) ? col(t[key] as string) : "#ffffff";
+  ci.addEventListener("input", (e) => setProp(key, (e.target as HTMLInputElement).value, true));
+  ci.addEventListener("change", (e) => setProp(key, (e.target as HTMLInputElement).value));
+  box.append(ci); return box;
+}
+function range(t: Target, key: string, min: number, max: number, step: number, fmt: (v: number) => string, fallback?: number): [HTMLInputElement, HTMLOutputElement] {
+  const v = (t[key] != null ? t[key] : fallback) as number;
+  const out = el("output", { text: fmt(v) });
+  const r = el("input", { type: "range", min, max, step }); r.value = String(v);
+  r.addEventListener("input", (e) => { const nv = +(e.target as HTMLInputElement).value; setProp(key, nv, true); out.textContent = fmt(nv); });
+  r.addEventListener("change", () => { propSnapTaken = false; buildLayers(); });
+  return [r, out];
+}
+function toggle(t: Target, key: string, label: string, fallback?: boolean) {
+  const c = el("input", { type: "checkbox" }); c.checked = t[key] != null ? !!t[key] : !!fallback;
+  c.addEventListener("change", (e) => setProp(key, (e.target as HTMLInputElement).checked));
+  return el("label", { class: "tog" }, [document.createTextNode(label), c]);
+}
+function textBox(t: Target) {
+  const ta = el("textarea", { rows: "2", id: "textInput", "aria-label": "Metin" }); ta.value = (t.text as string) || "";
+  ta.addEventListener("input", (e) => setProp("text", (e.target as HTMLTextAreaElement).value, true));
+  ta.addEventListener("change", () => { propSnapTaken = false; buildLayers(); });
+  return ta;
+}
+function fontSel(t: Target) {
+  const s = el("select", { "aria-label": "Yazı tipi" });
+  FONTS.forEach((f) => { const op = el("option", { value: f, text: f }); if (t.font === f) op.selected = true; s.append(op); });
+  s.addEventListener("change", (e) => setProp("font", (e.target as HTMLSelectElement).value)); return s;
+}
+const pct = (v: number) => Math.round(v * 100) + "%", px = (v: number) => (+v).toFixed(1).replace(".0", "");
+
+export function buildProps() {
+  const box = $("props"); box.textContent = "";
+  const list = selected(), ts = targets(), t = ts[0] as Obj | undefined;
+  const multi = list.length > 1;
+  const type = list.length ? list[0].type : (S.tool === "vision" ? "shape" : S.tool);
+  let title: string;
+  if (multi) title = ts.length ? `${list.length} ${TYPE_NAMES[type].toLowerCase()} seçili` : `${list.length} öğe seçili`;
+  else if (list.length) title = `Seçili: ${type === "shape" && list[0].kind === "vision" ? "Görüş" : TYPE_NAMES[type]}`;
+  else title = S.tool === "select" ? "Seçim" : `${TYPE_NAMES[S.tool]} ayarları`;
+  box.append(el("h2", {}, [document.createTextNode(title), !list.length && S.tool !== "select" ? el("small", { text: "yeni çizimler" }) : null]));
+  if (!t && !list.length) { box.append(el("p", { class: "muted", text: "Bir öğeye tıklayarak seç. Ctrl ya da Shift ile birden fazla öğe seçebilir, boş yerde sürükleyerek kutu seçimi yapabilirsin." })); return; }
+  if (multi && !t) box.append(el("p", { class: "muted", text: "Farklı türde öğeler seçili. Birlikte taşıyabilir, çoğaltabilir, silebilir ya da katman sırasını değiştirebilirsin." }));
+  const F: HTMLElement[] = [];
+  if (t) {
+    if (type === "ring") {
+      F.push(field("Stil", seg(t, "style", [["beyaz", "Beyaz"], ["dolgulu", "Dolgulu"], ["koyu", "Koyu"], ["ikiton", "İki ton"]])));
+      F.push(field("Renk", swatches(t, "color")));
+      let [r, out] = range(t, "size", 10, 70, 1, px); F.push(field("Boyut", r, out));
+      [r, out] = range(t, "op", 0, 1, 0.05, pct, ringOp(t)); F.push(field("Dolgu opaklığı", r, out));
+      [r, out] = range(t, "sw", 0, 12, 0.5, px, ringSw(t)); F.push(field("Kenar kalınlığı", r, out));
+    } else if (type === "area") {
+      F.push(field("Hazır stil", el("div", { class: "seg" }, ([
+        ["Koyu", { color: "#0F3D4A", pattern: "duz", op: 0.55 }], ["Camgöbeği", { color: "#2EC4C6", pattern: "duz", op: 0.45 }], ["Kırmızı taralı", { color: "#E53935", pattern: "tarali", op: 0.35 }],
+      ] as [string, Record<string, unknown>][]).map(([lab, v]) => el("button", { type: "button", text: lab, onclick: () => applyPreset(v) })))));
+      F.push(field("Dolgu rengi", swatches(t, "color")));
+      F.push(field("Desen", seg(t, "pattern", [["duz", "Düz"], ["tarali", "Taralı"]])));
+      const [r, out] = range(t, "op", 0.05, 0.95, 0.05, pct); F.push(field("Opaklık", r, out));
+      F.push(toggle(t, "edge", "Kenar çizgisi"));
+      if (t.edge) { const [r2, o2] = range(t, "ew", 1, 10, 0.5, px); F.push(field("Kenar kalınlığı", r2, o2)); F.push(field("Kenar rengi", swatches(t, "edgeColor"))); }
+      if (!multi && list.length) F.push(el("p", { class: "muted", text: `${t.pts.length} köşe · + noktalarıyla köşe ekle, çift tıklayarak sil` }));
+    } else if (type === "arrow") {
+      F.push(field("Renk", swatches(t, "color")));
+      const [r, out] = range(t, "w", 1, 10, 0.5, px); F.push(field("Kalınlık", r, out));
+      F.push(field("Çizgi", seg(t, "dashed", [[false, "Düz"], [true, "Kesikli"]])));
+      F.push(field("Yol", seg(t, "curved", [[true, "Kavisli"], [false, "Düz"]])));
+      F.push(field("Uç", seg(t, "head", [[true, "Oklu"], [false, "Oksuz"]])));
+    } else if (type === "link") {
+      F.push(field("Renk", swatches(t, "color")));
+      const [r, out] = range(t, "w", 1, 8, 0.5, px); F.push(field("Kalınlık", r, out));
+      F.push(field("Çizgi", seg(t, "dashed", [[false, "Düz"], [true, "Kesikli"]])));
+    } else if (type === "label") {
+      F.push(field("Stil", seg(t, "style", [["underline", "Altı çizgili"], ["box", "Koyu kutu"]])));
+      if (!multi) F.push(field("Metin", textBox(t)));
+      F.push(field("Yazı rengi", swatches(t, "color")));
+      if (t.style === "box") F.push(field("Kutu rengi", swatches(t, "boxColor")));
+      const [r, out] = range(t, "size", 8, 48, 1, px); F.push(field("Boyut", r, out));
+      F.push(field("Yazı tipi", fontSel(t)));
+    } else if (type === "text") {
+      if (!multi) F.push(field("Metin", textBox(t)));
+      F.push(field("Yazı tipi", fontSel(t)));
+      const [r, out] = range(t, "size", 10, 160, 1, px); F.push(field("Boyut", r, out));
+      F.push(field("Renk", swatches(t, "color")));
+      F.push(toggle(t, "bold", "Kalın"));
+      F.push(toggle(t, "bg", "Arka plan kutusu"));
+      if (t.bg) F.push(field("Kutu rengi", swatches(t, "bgColor")));
+    } else if (type === "shape") {
+      if (!(S.tool === "vision" && !list.length)) F.push(field("Tür", seg(t, "kind", [["rect", "Dikdörtgen"], ["ellipse", "Elips"], ["vision", "Görüş"]])));
+      if (t.kind === "vision") {
+        F.push(field("Biçim", seg(t, "form", [["silindir", "Silindir"], ["koni", "Koni"]])));
+        const [rb, ob] = range(t, "bw", 6, 160, 1, px, 34); F.push(field("Genişlik", rb, ob));
+        F.push(toggle(t, "scan", "Tarama dalgaları", false));
+      }
+      F.push(field("Dolgu rengi", swatches(t, "color")));
+      const [r, out] = range(t, "op", 0, 1, 0.05, pct); F.push(field("Dolgu opaklığı", r, out));
+      F.push(toggle(t, "stroke", "Kenar çizgisi"));
+      if (t.stroke) { const [r2, o2] = range(t, "sw", 1, 10, 0.5, px); F.push(field("Kenar kalınlığı", r2, o2)); F.push(field("Kenar rengi", swatches(t, "strokeColor"))); }
+    } else if (type === "spot") {
+      F.push(field("Renk", swatches(t, "color")));
+      let [r, out] = range(t, "size", 10, 80, 1, px); F.push(field("Genişlik", r, out));
+      [r, out] = range(t, "h", 40, 700, 5, px, 230); F.push(field("Yükseklik", r, out));
+      [r, out] = range(t, "op", 0.05, 0.9, 0.05, pct, 0.35); F.push(field("Işık yoğunluğu", r, out));
+    } else if (type === "pen") {
+      F.push(field("Renk", swatches(t, "color")));
+      const [r, out] = range(t, "w", 1, 12, 0.5, px); F.push(field("Kalınlık", r, out));
+    }
+    if (type !== "spot") F.push(toggle(t, "ground", "Yerde (oyuncuların altında)", GROUND_DEFAULT[type]));
+  }
+  F.forEach((f) => box.append(f));
+  if (list.length) {
+    box.append(el("div", { class: "acts" }, [
+      el("button", { type: "button", text: "Çoğalt", title: "Ctrl+D", onclick: duplicate }),
+      el("button", { type: "button", text: "Öne", onclick: () => moveLayer("up") }),
+      el("button", { type: "button", text: "Arkaya", onclick: () => moveLayer("down") }),
+      el("button", { type: "button", class: "del", text: "Sil", title: "Del", onclick: deleteSelection }),
+    ]));
+  }
+}
+export function describe(o: Obj) {
+  if (o.type === "label" || o.type === "text") return `${TYPE_NAMES[o.type]}: ${(o.text || "").split("\n")[0] || "boş"}`;
+  if (o.type === "area") return `Alan · ${o.pts.length} köşe`;
+  if (o.type === "ring") return `Halka · ${o.color === "@A" ? "Takım A" : o.color === "@B" ? "Takım B" : o.style}`;
+  if (o.type === "spot") return "Spotlight";
+  if (o.type === "shape" && o.kind === "vision") return `Görüş · ${o.form || "silindir"}`;
+  return TYPE_NAMES[o.type];
+}
+export function buildLayers() {
+  const ul = $("layers"); ul.textContent = "";
+  $("layerCount").textContent = S.objects.length ? S.objects.length + " öğe" : "";
+  if (!S.objects.length) { ul.append(el("li", { class: "muted", text: "Henüz çizim yok" })); return; }
+  const order = [...S.objects].reverse();
+  order.forEach((o) => {
+    const dot = el("span", { class: "dot" }); dot.style.background = col(o.color || "#fff");
+    const li = el("li", { class: S.selIds.has(o.id) ? "on" : "" }, [dot, el("span", { class: "nm", text: describe(o) })]);
+    li.addEventListener("click", (e) => {
+      if (S.tool !== "select") setTool("select");
+      if (e.shiftKey && S.lastLayerClick != null) {
+        const a = order.findIndex((x) => x.id === S.lastLayerClick), b = order.findIndex((x) => x.id === o.id);
+        if (a >= 0) { if (!(e.ctrlKey || e.metaKey)) S.selIds = new Set(); order.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => S.selIds.add(x.id)); S.selV = -1; }
+      } else { select(o.id, e.ctrlKey || e.metaKey); S.lastLayerClick = o.id; }
+      renderAll();
+    });
+    ul.append(li);
+  });
+}
+export function syncTeams() { ($("teamA") as HTMLInputElement).value = S.teams.A; ($("teamB") as HTMLInputElement).value = S.teams.B; }
+export function syncSens() { ($("sens") as HTMLInputElement).value = String(S.sens); $("sensOut").textContent = String(S.sens); }
+
+/** Sağ paneldeki sabit kontrollerin (takım renkleri, yerde görünüm) olaylarını bağlar. */
+export function initPanel() {
+  (["A", "B"] as const).forEach((k) => {
+    const inp = $("team" + k) as HTMLInputElement;
+    inp.addEventListener("focus", () => snap());
+    inp.addEventListener("input", (e) => { S.teams[k] = (e.target as HTMLInputElement).value; render(); });
+    inp.addEventListener("change", () => { buildProps(); buildLayers(); });
+  });
+  $("keyOn").addEventListener("change", (e) => { S.keyOn = (e.target as HTMLInputElement).checked; render(); });
+  syncSens();
+  $("sens").addEventListener("input", (e) => { S.sens = +(e.target as HTMLInputElement).value; $("sensOut").textContent = String(S.sens); scheduleMask(); });
+  $("maskShow").addEventListener("change", (e) => { S.maskShow = (e.target as HTMLInputElement).checked; render(); });
+}
