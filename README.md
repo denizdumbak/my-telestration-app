@@ -68,15 +68,51 @@ Test videosu `scripts/make-fixture.sh` ile üretilir (ffmpeg gerekir); `tests/fi
 
 ### Kurulum (kullanıcı)
 - **Web / PWA:** https://denizdumbak.github.io/my-telestration-app/ adresini aç; Chrome'da adres çubuğundaki "Yükle" simgesiyle uygulama olarak kurulur.
-- **Masaüstü:** [Releases](https://github.com/denizdumbak/my-telestration-app/releases) sayfasından indir: Windows (`...-win-x64.exe` NSIS kurulum ya da `...-portable-x64.exe`), macOS (`.dmg`, imzasız: ilk açılışta sağ tık → Aç), Linux (`.AppImage`, `chmod +x` ile çalıştır).
+- **Masaüstü:** [Releases](https://github.com/denizdumbak/my-telestration-app/releases) sayfasından indir: Windows (`TaktikAlanCizici-X.Y.Z-win-x64.exe` NSIS kurulum ya da `...-portable-x64.exe`), macOS (`.dmg`, imzasız: ilk açılışta sağ tık → Aç), Linux (`.AppImage`, `chmod +x` ile çalıştır).
 - **Tek dosya HTML:** Releases'teki `taktik_alan_cizici.html` internetsiz tarayıcıda açılır.
 
-### Yayın hattı (GitHub Actions)
-- `ci.yml`: her PR ve main itmesinde `typecheck` + Vitest + Playwright.
-- `pages.yml`: main'e her itmede web/PWA derlenir ve Pages'a yayınlanır (bir kez: *Settings → Pages → Source: GitHub Actions*).
-- `release.yml`: `vX.Y.Z` etiketi atılınca Windows NSIS + portable, macOS dmg, Linux AppImage derlenir ve GitHub Release'e yüklenir. Elle: *Actions → release → Run workflow → tag*.
-- Yeni sürüm: `package.json` sürümünü yükselt, PR ile main'e al, sonra `git tag vX.Y.Z && git push origin vX.Y.Z`.
-- Çalışma düzeni: main'e doğrudan itme yok; her değişiklik dal + PR ile gelir.
+## Yayın akışı (elle, ücretsiz; GitHub Actions gerekmez)
+
+Birincil yol budur. Actions kullanılmaz; her şey kendi bilgisayarında üretilir, yalnızca GitHub web arayüzüne yüklenir.
+
+### 1. Web sürümü (GitHub Pages)
+Bir kez: depoda *Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, klasör `/docs` → Save*.
+Adres: https://denizdumbak.github.io/my-telestration-app/
+
+Her yeni sürümde:
+```bash
+npm ci
+npm run build:pages        # dist/ → docs/ (PWA, yollar göreli; alt dizinde çalışır)
+git add docs && git commit -m "Pages: vX.Y.Z" && git push   # PR ile main'e
+```
+
+### 2. Windows'ta kurulum dosyası üretme (NSIS + portable)
+Windows 10/11 makinesinde, Node.js **22 LTS** ve Git kurulu olmalı. NSIS kurulumunu yalnızca Windows'ta ya da wine ile üretilebilir.
+```powershell
+git clone https://github.com/denizdumbak/my-telestration-app.git
+cd my-telestration-app
+git checkout v2.6.0          # etiket varsa; yoksa main
+npm ci
+npm run dist:win
+```
+- Çıktı klasörü: `release-desktop\`
+- Üretilen dosyalar: `TaktikAlanCizici-X.Y.Z-win-x64.exe` (kurulum), `TaktikAlanCizici-X.Y.Z-portable-x64.exe` (kurulumsuz), `latest.yml` ve `.blockmap` (otomatik güncelleme için)
+- Olası hata: "Cannot create symbolic link / privilege" gelirse PowerShell'i **yönetici** olarak aç ya da *Ayarlar → Gizlilik ve güvenlik → Geliştiriciler → Geliştirici Modu*'nu aç, sonra komutu tekrarla. Windows SmartScreen imzasız exe için uyarı verir: *Ek bilgi → Yine de çalıştır*.
+
+macOS dmg için macOS'ta `npm run dist:mac`, Linux AppImage için Linux'ta `npm run dist:linux` (çıktı yine `release-desktop/`).
+
+### 3. GitHub Release'i web arayüzünden açma
+1. Etiketi oluştur: depo sayfasında *Releases → Draft a new release → Choose a tag → vX.Y.Z yaz → Create new tag on publish* (hedef: `main`).
+2. Başlık `vX.Y.Z`, açıklamayı yaz (Generate release notes düğmesi var).
+3. *Attach binaries* alanına şunları sürükle: `TaktikAlanCizici-X.Y.Z-win-x64.exe`, `TaktikAlanCizici-X.Y.Z-portable-x64.exe`, `latest.yml`, `*.blockmap` (isteğe bağlı: `.dmg`, `.AppImage`, ve `npm run package` ile üretilen `release/taktik_alan_cizici.html`).
+4. *Publish release*.
+
+Otomatik güncelleme açıksa uygulama `latest.yml` dosyasını Release'te arar; bu dosya yoksa güncelleme bulunmaz.
+
+### Opsiyonel: GitHub Actions
+`.github/workflows/` içinde `ci.yml` (PR'larda typecheck + Vitest + Playwright), `pages.yml` ve `release.yml` (etiket atılınca tüm platformlar) hazırdır. Actions hesapta kullanılabiliyorsa ek kolaylıktır; yukarıdaki elle akışın yerine zorunlu değildir. `pages.yml` kullanılacaksa Pages kaynağı "GitHub Actions" seçilmelidir (elle akışta "Deploy from a branch" olmalı; ikisi birlikte kullanılmaz).
+
+Çalışma düzeni: main'e doğrudan itme yok; her değişiklik dal + PR ile gelir.
 
 ## Mimari
 

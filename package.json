@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:e2e": "vite build && playwright test",
     "package": "node scripts/package.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
     "build:electron": "node scripts/build-electron.mjs",
     "electron": "npm run build:electron && electron . --no-sandbox",
     "test:electron": "npm run build:electron && playwright test -c playwright.electron.config.ts",

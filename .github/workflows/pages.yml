@@ -1,9 +1,8 @@
-# main'e her itmede web/PWA derlenir ve GitHub Pages'a yayınlanır.
+# OPSİYONEL (birincil yol elle: README "Yayın akışı"). Pages kaynağı "GitHub Actions" iken kullanılır; "Deploy from a branch" iken çalıştırma.
 # Ayar (bir kez): Settings → Pages → Source: "GitHub Actions".
 name: pages
 on:
-  push: { branches: [main] }
-  workflow_dispatch: {}
+  workflow_dispatch: {}   # elle çalıştırılır (Actions → pages → Run workflow)
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
