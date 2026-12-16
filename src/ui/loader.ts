@@ -57,10 +57,10 @@ export function loadFile(f: File | null | undefined) {
 export function initLoader() {
   const fileInput = $("file") as HTMLInputElement;
   fileInput.addEventListener("change", () => { loadFile(fileInput.files && fileInput.files[0]); fileInput.value = ""; });
-  const stage = $("stage");
-  stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("drag"); });
-  stage.addEventListener("dragleave", () => stage.classList.remove("drag"));
-  stage.addEventListener("drop", (e) => {
+  const stage = $("stage");   // yeni düzende görüntü alanı pencerenin bir parçası: bırakma tüm pencerede kabul edilir
+  window.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("drag"); });
+  window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) stage.classList.remove("drag"); });
+  window.addEventListener("drop", (e) => {
     e.preventDefault(); stage.classList.remove("drag");
     const f = e.dataTransfer && e.dataTransfer.files[0];
     if (f && f.name.endsWith(".json")) openProject(f); else loadFile(f);

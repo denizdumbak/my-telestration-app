@@ -9,6 +9,8 @@ export const toImg = (e: { clientX: number; clientY: number }): Pt => {
 };
 export const clampPt = (p: Pt): Pt => [Math.max(0, Math.min(S.cv.width, p[0])), Math.max(0, Math.min(S.cv.height, p[1]))];
 export function fitCanvas() {
-  const sc = Math.min(window.innerWidth / S.cv.width, window.innerHeight / S.cv.height);
+  const box = S.cv.parentElement, pad = document.body.classList.contains("focus") ? 0 : 12;
+  const w = (box && box.clientWidth ? box.clientWidth : window.innerWidth) - pad * 2, h = (box && box.clientHeight ? box.clientHeight : window.innerHeight) - pad * 2;
+  const sc = Math.min(Math.max(w, 40) / S.cv.width, Math.max(h, 40) / S.cv.height);
   S.cv.style.width = Math.floor(S.cv.width * sc) + "px"; S.cv.style.height = Math.floor(S.cv.height * sc) + "px";
 }

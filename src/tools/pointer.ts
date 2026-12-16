@@ -7,7 +7,7 @@ import { add, byId, clone, finishArea, removeObj, sel, select, translateSelectio
 import { snap } from "../core/history";
 import { boundsOf, hitHandle, hitObject, hitRing, render, renderAll } from "../render/overlay";
 import { resetPropSnap } from "../ui/panel";
-import { setDock } from "../ui/docks";
+import { showTab } from "../ui/layout";
 import { $ } from "../ui/dom";
 import { setTool } from "./toolbar";
 import { addStop, enterStop } from "../video/stops";
@@ -15,7 +15,7 @@ import { stopEngine } from "../video/engine";
 import type { Pt } from "../core/types";
 
 function focusText() {
-  setDock("dockRight", true);
+  showTab("props");
   const f = () => { const t = $("textInput") as HTMLTextAreaElement | null; if (t) { t.focus(); t.select(); } };
   f(); requestAnimationFrame(f);
 }

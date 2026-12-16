@@ -25,6 +25,10 @@ export const S = {
   maskShow: false,
   maskCanvas: null as HTMLCanvasElement | null,
   maskPreview: null as HTMLCanvasElement | null,
+  // arayüz modu ve oynatma
+  mode: "draw" as "code" | "draw" | "present",
+  speed: 1,
+  loop: false,
   // video modu
   videoMode: false,
   videoName: "",

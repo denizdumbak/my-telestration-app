@@ -1,5 +1,4 @@
 import { S, setObjects } from "./state";
-import { $ } from "../ui/dom";
 import { markDirty } from "../export/project-io";
 import { byId } from "./model";
 import { syncTeams } from "../ui/panel";
@@ -15,4 +14,7 @@ function restore(s: string) {
 }
 export function undo() { const s = S.undoStack.pop(); if (!s) return; S.redoStack.push(snapshot()); restore(s); }
 export function redo() { const s = S.redoStack.pop(); if (!s) return; S.undoStack.push(snapshot()); restore(s); }
-export function updateButtons() { ($("undo") as HTMLButtonElement).disabled = !S.undoStack.length; ($("redo") as HTMLButtonElement).disabled = !S.redoStack.length; }
+export function updateButtons() {
+  document.querySelectorAll<HTMLButtonElement>("[data-act=undo]").forEach((b) => (b.disabled = !S.undoStack.length));
+  document.querySelectorAll<HTMLButtonElement>("[data-act=redo]").forEach((b) => (b.disabled = !S.redoStack.length));
+}

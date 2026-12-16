@@ -13,7 +13,7 @@ import { toast } from "../ui/toast";
 import { markDirty, updateProjName } from "../export/project-io";
 import { captureFrame, fmtT, seekTo, video } from "./element";
 import { previewStop, stopEngine } from "./engine";
-import { updateTimeline } from "./timeline";
+import { resetTimelineZoom, updateTimeline } from "./timeline";
 import type { Obj, Stop } from "../core/types";
 import type { ProjectFile } from "../export/project-format";
 
@@ -43,7 +43,7 @@ export function loadVideo(f: File) {
     $("badge").hidden = true; $("dockBottom").hidden = false; setDock("dockBottom", true);
     S.stops = []; S.activeStop = null; setObjects([]); S.undoStack = []; S.redoStack = []; S.selIds = new Set(); S.draftArea = null; S.linkStart = null;
     if (!S.pendingVideoProject) { S.projHandle = null; S.projFile = ""; S.dirty = false; updateProjName(); }
-    await seekTo(0);
+    await seekTo(0); resetTimelineZoom();
     let restored = false;
     if (S.pendingVideoProject) { const d = S.pendingVideoProject as ProjectFile; S.pendingVideoProject = null; await restoreStops(d); restored = true; }
     setTool(S.tool); renderAll(); updateTimeline(); buildStopBox(); placeAll();
@@ -53,7 +53,7 @@ export function loadVideo(f: File) {
 }
 export function leaveVideoMode() {
   stopEngine(); exitStop(); S.videoMode = false; S.stops = []; S.activeStop = null; video.pause();
-  document.body.classList.remove("vmode"); $("dockBottom").hidden = true; buildStopBox();
+  document.body.classList.remove("vmode"); $("dockBottom").hidden = true; buildStopBox(); updateTimeline();
 }
 export async function restoreStops(d: ProjectFile) {
   S.stops = [];

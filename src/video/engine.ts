@@ -21,6 +21,7 @@ export function drawStopFrame(s: Stop, el: number) {
 export function startEngine(opts: { rec?: Rec } = {}) {
   if (!S.videoMode || !video.duration || S.engine) return;
   ensureAudio(); exitStop();
+  video.playbackRate = opts.rec ? 1 : S.speed;
   if (video.currentTime >= video.duration - TOL && !opts.rec) video.currentTime = 0;
   const list = [...S.stops].sort((a, b) => a.t - b.t);
   const done = new Set(list.filter((x) => x.t < video.currentTime - TOL).map((x) => x.id));
@@ -59,7 +60,11 @@ function haltEngine(): Rec | null {
   const rec = S.engine.rec; S.engine = null; return rec;
 }
 export function stopEngine() { const rec = haltEngine(); if (rec) rec.cancel(); if (S.videoMode) { renderAll(); updateTimeline(); } }
-function finishEngine() { const rec = haltEngine(); if (rec) rec.finish(); renderAll(); updateTimeline(); }
+function finishEngine() {
+  const rec = haltEngine(); if (rec) rec.finish();
+  if (!rec && S.loop && S.videoMode) { video.currentTime = 0; startEngine(); return; }   // döngü: baştan oynat
+  renderAll(); updateTimeline();
+}
 export function previewStop(s: Stop) {
   if (S.engine) return;
   commitStop(); const t0 = performance.now();

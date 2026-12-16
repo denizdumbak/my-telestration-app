@@ -5,6 +5,8 @@ import { deleteSelection, duplicate, finishArea, sel } from "../core/model";
 import { redo, snap, undo } from "../core/history";
 import { renderAll, render } from "../render/overlay";
 import { toggleDock } from "../ui/docks";
+import { isFocus, togglePanel, toggleFocus } from "../ui/layout";
+import { nudgeSpeed } from "../video/timeline";
 import { setTool } from "./toolbar";
 import { saveProject, openProjectDialog } from "../export/project-io";
 import { startEngine, stopEngine } from "../video/engine";
@@ -27,6 +29,7 @@ export function initKeyboard() {
     // Yazı alanındayken Esc odağı bırakır: böylece G, H gibi araç kısayolları yeniden çalışır
     if (typing && e.key === "Escape") { target!.blur(); return; }
     if (typing) return;
+    if (S.mode !== "draw") return;      // Kodla / Sun ekranları şimdilik boş: çizim kısayolları kapalı
     if (e.key === "Delete" || e.key === "Backspace") {
       const o = sel(); e.preventDefault();
       if (o && o.type === "area" && S.selV >= 0 && o.pts.length > 3) { snap(); o.pts.splice(S.selV, 1); S.selV = -1; renderAll(); }
@@ -43,10 +46,13 @@ export function initKeyboard() {
       translateSelection(e.key === "ArrowLeft" ? -st : e.key === "ArrowRight" ? st : 0, e.key === "ArrowUp" ? -st : e.key === "ArrowDown" ? st : 0); render(); return;
     }
     const kk = e.key.toLocaleLowerCase("tr");
-    if (kk === "m") { toggleDock("dockTop"); return; }
-    if (kk === "n") { toggleDock("dockLeft"); return; }
-    if (kk === "p") { toggleDock("dockRight"); return; }
-    if (kk === "j" && S.videoMode) { toggleDock("dockBottom"); return; }
+    if (kk === "f") { toggleFocus(); return; }
+    if (S.videoMode && (e.key === "[" || e.key === "]")) { nudgeSpeed(e.key === "]" ? 1 : -1); return; }
+    // menüler: odak modunda açılır-kapanır menüler, normal arayüzde paneller
+    if (kk === "m" && isFocus()) { toggleDock("dockTop"); return; }
+    if (kk === "n") { if (isFocus()) toggleDock("dockLeft"); else togglePanel("toolbar"); return; }
+    if (kk === "p") { if (isFocus()) toggleDock("dockRight"); else togglePanel("right"); return; }
+    if (kk === "j") { if (isFocus()) { if (S.videoMode) toggleDock("dockBottom"); } else togglePanel("tl"); return; }
     const t = TOOLS.find(([, , k]) => k.toLowerCase() === kk);
     if (t) setTool(t[0] as ToolId);
   });

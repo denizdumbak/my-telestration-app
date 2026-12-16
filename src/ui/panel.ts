@@ -7,6 +7,7 @@ import { render, renderAll } from "../render/overlay";
 import { scheduleMask } from "../render/mask";
 import { setTool } from "../tools/toolbar";
 import { $, el, field } from "./dom";
+import { emitScene } from "../core/hooks";
 import type { Obj } from "../core/types";
 
 // ================= panel =================
@@ -173,6 +174,7 @@ export function describe(o: Obj) {
 export function buildLayers() {
   const ul = $("layers"); ul.textContent = "";
   $("layerCount").textContent = S.objects.length ? S.objects.length + " öğe" : "";
+  emitScene();
   if (!S.objects.length) { ul.append(el("li", { class: "muted", text: "Henüz çizim yok" })); return; }
   const order = [...S.objects].reverse();
   order.forEach((o) => {

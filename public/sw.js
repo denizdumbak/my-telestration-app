@@ -1,6 +1,6 @@
 // Taktik Alan Çizici — çevrimdışı çalışma ve otomatik güncelleme.
 // Sayfa: önce ağ (güncel sürüm), ağ yoksa önbellek. Diğer dosyalar: önbellekten, arkada yenile.
-const CACHE = "tac-v7";
+const CACHE = "tac-v8";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/favicon-64.png"];
 
 self.addEventListener("install", (e) => {

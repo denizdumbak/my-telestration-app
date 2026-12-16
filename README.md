@@ -14,6 +14,18 @@ Maç görüntülerine ve videolarına telestrasyon (taktik çizim) yapmak için 
 - **Proje dosyası:** Ctrl+S ile aynı `.json` dosyasının üzerine kaydeder, Ctrl+O ile açar
 - **Uygulama olarak yüklenebilir (PWA):** Chrome'da adres çubuğundaki "Yükle" simgesiyle masaüstü uygulaması olur, internetsiz de çalışır
 
+## Arayüz (v2.1): pro analiz düzeni
+
+Metrica PlayBase / LongoMatch tarzı çalışma alanı. Mevcut tüm işlevler korunur.
+
+- **Üst çubuk:** proje adı, Dosya menüsü, **Kodla / Çiz / Sun** mod sekmeleri (Kodla ve Sun şimdilik boş yer tutucu), geri al / ileri al, panel gizleme, odak modu, Dışa aktar menüsü.
+- **Sol araç çubuğu:** Seç / Oyuncu (halka, spotlight, etiket) / Çizgi (ok, bağlantı, kalem, yazı) / Alan (alan, şekil, görüş) / Ölçüm (yer tutucu). Grup simgesine tıkla: son kullanılan araç. Basılı tut ya da sağ tıkla: gruptaki tüm araçlar. Tek tuş kısayolları aynen çalışır.
+- **Orta:** video ya da görüntü; altında oynat, kare kare ileri/geri, hız 0.25–2×, döngü.
+- **Alt:** çok satırlı zaman çizelgesi (cetvel, video ve duraklar, her çizimin görünme aralığı, olay kodları). Ctrl + tekerlek ya da sürgüyle yakınlaştırılır.
+- **Sağ:** sekmeli panel: Özellikler, Katmanlar, Kod, Klipler (son ikisi yer tutucu).
+- **Boyutlandırma:** sağ panelin ve zaman çizelgesinin kenarındaki ayırıcıyı sürükle (çift tık: varsayılan, ok tuşları da çalışır). Düzen tercihleri platform adaptörü (`platform.prefs`) üzerinden saklanır.
+- **F: odak modu.** Paneller gizlenir, önceki yarı saydam açılır-kapanır menü görünümü gelir. Dar ekranlarda (telefon) otomatik odak modu açılır. Minimum ekran 1280×720.
+
 ## Video modu (dondur ve anlat)
 
 - Bir maç klibi yükle (MP4, WebM, MOV). Çizmek istediğin karede dur ve bir araçla çizmeye başla; o kare otomatik olarak **durak** olur.
@@ -27,7 +39,9 @@ Maç görüntülerine ve videolarına telestrasyon (taktik çizim) yapmak için 
 | Tuş | İşlev |
 |---|---|
 | V H A O B E T S G L K | Seç, halka, alan, ok, bağlantı, etiket, yazı, şekil, görüş, spotlight, kalem |
-| M / N / P | Üst menü / araçlar / ayarlar panelini aç-kapat |
+| F | Odak modu (tüm panelleri gizle / göster) |
+| N / P / J | Araç çubuğu / sağ panel / zaman çizelgesini aç-kapat (odak modunda: araçlar / ayarlar / zaman çizelgesi menüsü; M: üst menü) |
+| [ / ] | Video: oynatma hızını azalt / artır |
 | Ctrl+Z / Ctrl+Y | Geri al / ileri al |
 | Ctrl+D | Çoğalt |
 | Ctrl+A | Tümünü seç |
@@ -37,7 +51,6 @@ Maç görüntülerine ve videolarına telestrasyon (taktik çizim) yapmak için 
 | Ok tuşları | Seçileni kaydır (Shift ile 10 kat) |
 | Boşluk | Video: önizle / durdur |
 | ← / → | Video: kare kare ilerle (Shift ile 10 kare) |
-| J | Video zaman çizelgesini aç-kapat |
 
 ## Geliştirme (Vite + TypeScript)
 

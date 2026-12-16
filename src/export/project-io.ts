@@ -11,7 +11,10 @@ import { stopEngine } from "../video/engine";
 import { video } from "../video/element";
 import { updateTimeline } from "../video/timeline";
 
-export function updateProjName() { $("projName").textContent = S.projFile ? (S.dirty ? "● " : "") + S.projFile : ""; }
+export function updateProjName() {
+  $("projName").textContent = S.projFile ? (S.dirty ? "● " : "") + S.projFile : "";
+  const t = $("projTitle"); t.textContent = (S.dirty ? "● " : "") + (S.projFile || "Adsız proje"); t.title = S.projFile || "Henüz kaydedilmedi";
+}
 export function markDirty() { if (!S.dirty) { S.dirty = true; updateProjName(); } }
 export function resetProjectState() { S.projHandle = null; S.projFile = ""; S.dirty = false; updateProjName(); }
 

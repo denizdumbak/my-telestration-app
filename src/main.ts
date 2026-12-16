@@ -1,4 +1,5 @@
 import "./styles/main.css";
+import "./styles/layout.css";
 import { S, setObjects } from "./core/state";
 import { SAMPLE_PLAYERS } from "./core/constants";
 import { fitCanvas } from "./core/canvas";
@@ -12,6 +13,10 @@ import { initPointer } from "./tools/pointer";
 import { initKeyboard } from "./tools/keyboard";
 import { initPanel, syncTeams } from "./ui/panel";
 import { initDocks, placeAll } from "./ui/docks";
+import { initLayout, toggleFocus, togglePanel } from "./ui/layout";
+import { openMenu } from "./ui/menu";
+import { exportVideo } from "./video/export-webcodecs";
+import { video } from "./video/element";
 import { initLoader, sampleImage, setImage } from "./ui/loader";
 import { $ } from "./ui/dom";
 import { toast } from "./ui/toast";
@@ -42,16 +47,29 @@ function boot() {
   }));
   platform.setUnsavedGuard(() => S.dirty && (S.objects.length > 0 || S.stops.length > 0));
 
-  // üst menü düğmeleri
-  $("expC").addEventListener("click", () => void exportPng(true));
-  $("expT").addEventListener("click", () => void exportPng(false));
-  $("saveProj").addEventListener("click", () => void saveProject(false));
-  $("openProjBtn").addEventListener("click", () => void openProjectDialog());
-  $("undo").addEventListener("click", undo);
-  $("redo").addEventListener("click", redo);
+  // üst çubuk ve odak modu menüsü: tüm eylemler data-act ile tek yerden bağlanır
+  const ACTS: Record<string, () => void> = {
+    expC: () => void exportPng(true), expT: () => void exportPng(false),
+    saveProj: () => void saveProject(false), openProj: () => void openProjectDialog(),
+    undo, redo, focus: toggleFocus, togRight: () => void togglePanel("right"), togTl: () => void togglePanel("tl"),
+  };
+  document.querySelectorAll<HTMLElement>("[data-act]").forEach((b) => b.addEventListener("click", () => ACTS[b.dataset.act!]?.()));
+  $("fileMenuBtn").addEventListener("click", (e) => openMenu(e.currentTarget as HTMLElement, [
+    { label: "Görüntü / video aç…", act: () => $("file").click() },
+    { label: "Proje aç…", key: "Ctrl+O", act: ACTS.openProj },
+    { sep: true },
+    { label: "Projeyi kaydet", key: "Ctrl+S", act: ACTS.saveProj },
+    { label: "Farklı kaydet…", key: "Ctrl+Shift+S", act: () => void saveProject(true) },
+  ]));
+  $("exportMenuBtn").addEventListener("click", (e) => openMenu(e.currentTarget as HTMLElement, [
+    { label: "PNG indir (görüntüyle birleşik)", act: ACTS.expC },
+    { label: "Şeffaf PNG", act: ACTS.expT },
+    { sep: true },
+    { label: "Video (MP4) dışa aktar", disabled: !S.videoMode, act: () => void exportVideo() },
+  ]));
   $("modalClose").addEventListener("click", () => ($("modal").hidden = true));
 
-  initPanel(); initPointer(); initKeyboard(); initLoader(); initTimeline(); initDocks();
+  initPanel(); initPointer(); initKeyboard(); initLoader(); initTimeline(); initDocks(); initLayout();
   window.addEventListener("resize", () => { fitCanvas(); render(); });
 
   buildTools(); syncTeams();
@@ -66,6 +84,6 @@ function boot() {
     void document.fonts.ready.then(() => { render(); placeAll(); });
   }
   // test ve hata ayıklama için küçük, salt okunur bir tanılama kancası
-  (window as unknown as { __tac?: unknown }).__tac = { state: S, setObjects, markDirty };
+  (window as unknown as { __tac?: unknown }).__tac = { state: S, setObjects, markDirty, video };
 }
 boot();

@@ -19,6 +19,16 @@ export const TOOLS: [ToolId, string, string][] = [
   ["select", "Seç / taşı", "V"], ["ring", "Oyuncu halkası", "H"], ["area", "Alan", "A"], ["arrow", "Ok / çizgi", "O"],
   ["link", "Bağlantı çizgisi", "B"], ["label", "İsim etiketi", "E"], ["text", "Yazı", "T"], ["shape", "Şekil", "S"], ["vision", "Görüş", "G"], ["spot", "Spotlight", "L"], ["pen", "Kalem", "K"],
 ];
+/** Sol araç çubuğu grupları (yeni arayüz). Her grubun simgesi son kullanılan aracını gösterir; basılı tutunca / sağ tıklayınca tüm araçlar açılır. */
+export interface ToolGroup { id: string; name: string; tools: ToolId[]; soon?: [string, string][] }
+export const TOOL_GROUPS: ToolGroup[] = [
+  { id: "select", name: "Seç", tools: ["select"] },
+  { id: "player", name: "Oyuncu", tools: ["ring", "spot", "label"] },
+  { id: "line", name: "Çizgi", tools: ["arrow", "link", "pen", "text"] },
+  { id: "area", name: "Alan", tools: ["area", "shape", "vision"] },
+  { id: "measure", name: "Ölçüm", tools: [], soon: [["Mesafe", "Faz 2"], ["Açı", "Faz 2"], ["Saha kalibrasyonu", "Faz 2"], ["Büyüteç", "Faz 2"]] },
+];
+ICONS.measure = '<path d="M3 16l13-13 5 5L8 21z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>';
 export const HINTS: Record<string, string> = {
   select: "Tıkla: seç · Ctrl/Shift+tıkla: çoklu seç · Boşlukta sürükle: kutu seçimi · Del: sil · Ctrl+D: çoğalt",
   ring: "Oyuncunun ayağına tıkla. Sürükleyerek yerleştir",
