@@ -2,7 +2,7 @@
 
 Maç görüntülerine ve videolarına telestrasyon (taktik çizim) yapmak için tarayıcıda çalışan bir araç. Oyuncu halkaları, köşe eklenebilen alanlar, kavisli oklar, halkalara bağlı çizgiler ve isim etiketleri çizip sonucu PNG ya da MP4 olarak indirir.
 
-**Uygulamayı aç:** https://KULLANICI.github.io/my-telestration-app/
+**Uygulamayı aç:** https://denizdumbak.github.io/my-telestration-app/
 
 ## Özellikler
 
@@ -66,8 +66,17 @@ npm run package      # release/: taktik_alan_cizici.html ve my-telestration-app.
 
 Test videosu `scripts/make-fixture.sh` ile üretilir (ffmpeg gerekir); `tests/fixtures/pitch.mp4` olarak depoda durur.
 
-### GitHub Pages
-Bu depoda `docs/` klasörü derlenmiş PWA'dır. Pages ayarı: *Deploy from a branch → main → /docs*. Yeni sürüm için `npm run package` çıktısındaki `docs/` klasörünü güncelle.
+### Kurulum (kullanıcı)
+- **Web / PWA:** https://denizdumbak.github.io/my-telestration-app/ adresini aç; Chrome'da adres çubuğundaki "Yükle" simgesiyle uygulama olarak kurulur.
+- **Masaüstü:** [Releases](https://github.com/denizdumbak/my-telestration-app/releases) sayfasından indir: Windows (`...-win-x64.exe` NSIS kurulum ya da `...-portable-x64.exe`), macOS (`.dmg`, imzasız: ilk açılışta sağ tık → Aç), Linux (`.AppImage`, `chmod +x` ile çalıştır).
+- **Tek dosya HTML:** Releases'teki `taktik_alan_cizici.html` internetsiz tarayıcıda açılır.
+
+### Yayın hattı (GitHub Actions)
+- `ci.yml`: her PR ve main itmesinde `typecheck` + Vitest + Playwright.
+- `pages.yml`: main'e her itmede web/PWA derlenir ve Pages'a yayınlanır (bir kez: *Settings → Pages → Source: GitHub Actions*).
+- `release.yml`: `vX.Y.Z` etiketi atılınca Windows NSIS + portable, macOS dmg, Linux AppImage derlenir ve GitHub Release'e yüklenir. Elle: *Actions → release → Run workflow → tag*.
+- Yeni sürüm: `package.json` sürümünü yükselt, PR ile main'e al, sonra `git tag vX.Y.Z && git push origin vX.Y.Z`.
+- Çalışma düzeni: main'e doğrudan itme yok; her değişiklik dal + PR ile gelir.
 
 ## Mimari
 
@@ -98,11 +107,11 @@ Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana sür
 
 - Geliştirme: `npm run electron` (derler ve açar) · Test: `npm run test:electron` (Playwright `_electron`, `xvfb-run` gerekebilir)
 - Paketlenmiş uygulamayı test: `TAC_ELECTRON_EXE=/yol/TaktikAlanCizici-*.AppImage npx playwright test -c playwright.electron.config.ts`
-- Paket: `npm run dist:linux | dist:win | dist:mac` (çıktı `release-desktop/`). dmg yalnızca macOS'ta, NSIS kurulumu yalnızca Windows'ta ya da wine ile derlenir; `.github/workflows/desktop.yml` üçünü de CI'da üretir.
+- Paket: `npm run dist:linux | dist:win | dist:mac` (çıktı `release-desktop/`). dmg yalnızca macOS'ta, NSIS kurulumu yalnızca Windows'ta ya da wine ile derlenir; `.github/workflows/release.yml` üçünü de CI'da üretir.
 - Wine olmayan ortamda Windows için: `npx electron-builder --win portable zip --x64 -c.win.signAndEditExecutable=false` (exe simgesi/sürüm bilgisi yazılmaz).
 - Güvenlik: contextIsolation, sandbox, nodeIntegration kapalı; yalnızca `tac://app` paket dosyaları yüklenir (CSP), tüm dış ağ istekleri engellenir, IPC gönderen sayfayı doğrular.
 - Proje uzantısı `.tac` (içerik JSON, şema aynı). Eski `.json` dosyaları "Proje aç" ve sürükle-bırakla açılır.
-- Otomatik güncelleme: `electron-updater` kurulu, varsayılan KAPALI. Açmak için userData/settings.json içinde `"autoUpdate": true` ve GitHub Releases yayını gerekir.
+- Otomatik güncelleme: `electron-updater`, kaynak GitHub Releases. Varsayılan KAPALI (hiç ağ isteği yok). Açmak için *Yardım → Güncellemeleri otomatik denetle ve indir* işaretlenir (ya da userData/settings.json → `"autoUpdate": true`); *Güncellemeleri denetle…* elle denetler. Açıkken yalnızca ana sürecin GitHub adreslerine istekleri serbesttir. macOS'ta imzasız uygulamalar otomatik güncellenemez (elle indir).
 
 ## Saha kalibrasyonu ve ölçüm (v2.4.0)
 - C aracı: şablondan (FIFA 105x68, boyut ayarlanır) en az 4 bilinen nokta işaretlenir; normalize DLT homografi, yeniden izdüşüm hatası (px ve cm) gösterilir. Kamera hareket ederse farklı zamanlarda yeni anahtar eklenir, aradaki karelerde homografi köşe tabanlı enterpole edilir.

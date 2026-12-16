@@ -7,7 +7,7 @@ import type { OpenedPayload } from "./bridge-types";
 import { IMAGE_MIME, MAX_IMAGE_BYTES, MAX_PROJECT_BYTES, isFile, kindOf, safeFileName, withExt, writeAtomic } from "./files";
 import { buildMenu, type MenuHooks } from "./menu";
 import { Settings } from "./settings";
-import { setupUpdater } from "./updater";
+import { setupUpdater, checkForUpdates, isUpdateHost } from "./updater";
 
 const ORIGIN = "tac://app";
 const RENDERER_DIR = path.join(__dirname, "renderer");
@@ -200,7 +200,8 @@ function hardenSession() {
   ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
   // Uzak içerik yüklenmez: yalnızca tac:// ve blob/data/devtools
-  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(tac|blob|data|devtools|chrome-extension):/i.test(d.url) }));
+  // İstisna: güncelleme AÇIKSA ana sürecin (sayfa dışı) GitHub Releases istekleri; sayfanın kendisi hiçbir dış ağa çıkamaz.
+  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(tac|blob|data|devtools|chrome-extension):/i.test(d.url) && !(!d.webContents && settings.autoUpdate() && isUpdateHost(d.url)) }));
 }
 
 // ---------- pencere ----------
@@ -212,7 +213,9 @@ const hooks: MenuHooks = {
   about: () => void dialog.showMessageBox(win!, { type: "info", title: "Taktik Alan Çizici", message: "Taktik Alan Çizici " + app.getVersion(), detail: `Electron ${process.versions.electron} · Chromium ${process.versions.chrome}\nProje uzantısı: .tac`, buttons: ["Tamam"] }),
   shortcuts: () => void dialog.showMessageBox(win!, { type: "info", title: "Klavye kısayolları", message: "Klavye kısayolları", buttons: ["Tamam"], detail:
     "Ctrl+O proje aç · Ctrl+S kaydet · Ctrl+Shift+S farklı kaydet\nCtrl+Shift+O görüntü/video aç · Ctrl+Shift+E MP4 dışa aktar\nCtrl+Z geri al · Ctrl+Y yinele · Ctrl+D çoğalt · Ctrl+A tümünü seç\nF odak modu · N araç çubuğu · P sağ panel · J zaman çizelgesi\nBoşluk oynat/durdur · ←/→ kare kare (Shift = 10 kare)\nR durak/aralık · I anahtar kare ekle · [ ] oynatma hızı\nG görüş · L spotlight · Esc seçimi bırak" }),
-  updates: () => void dialog.showMessageBox(win!, { type: "info", title: "Güncellemeler", message: "Otomatik güncelleme şimdilik kapalı.", detail: "Yeni sürümleri elle indirip kurabilirsin.", buttons: ["Tamam"] }),
+  updates: () => void checkForUpdates(settings, win, app.getVersion()),
+  autoUpdate: () => settings.autoUpdate(),
+  setAutoUpdate: (v) => { settings.setAutoUpdate(v); settings.flushNow(); if (v) setupUpdater(settings, () => win); },
   recents: () => settings.recents(),
   isDev: () => !app.isPackaged || process.env.TAC_DEVTOOLS === "1",
 };

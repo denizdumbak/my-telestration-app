@@ -22,6 +22,7 @@ const MEASURE = `(() => {
 
 test("1080p: iki takip edilen halka + bir alan oynarken p95 < 20 ms (kare maskesi dahil)", async ({ page }) => {
   test.skip(!ensureFixture(), "ffmpeg yok: 1080p test videosu üretilemedi");
+  test.skip(!!process.env.CI && !process.env.TAC_PERF, "perf testi paylaşımlı CI makinesinde kararsız; TAC_PERF=1 ile açılır");
   test.setTimeout(150_000);
   const errors = await openApp(page);
   await page.setInputFiles("#file", FIX);

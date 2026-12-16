@@ -9,6 +9,8 @@ export interface MenuHooks {
   about(): void;
   shortcuts(): void;
   updates(): void;
+  autoUpdate(): boolean;
+  setAutoUpdate(v: boolean): void;
   recents(): string[];
   isDev(): boolean;
 }
@@ -66,6 +68,7 @@ export function buildMenu(h: MenuHooks) {
       { label: "Klavye kısayolları", click: h.shortcuts },
       { label: "Kullanıcı veri klasörünü aç", click: h.showDataFolder },
       { label: "Güncellemeleri denetle…", click: h.updates },
+      { label: "Güncellemeleri otomatik denetle ve indir", type: "checkbox", checked: h.autoUpdate(), click: (m) => h.setAutoUpdate(m.checked) },
       { type: "separator" },
       { label: "Taktik Alan Çizici hakkında", click: h.about },
     ] },
