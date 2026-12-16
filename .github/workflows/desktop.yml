@@ -1,0 +1,25 @@
+# Masaüstü sürümleri: etiket (v*) atılınca Windows (NSIS + portable), macOS (dmg, imzasız), Linux (AppImage) derlenir.
+# GitHub bağlantısı kurulunca etkinleşir. Otomatik güncelleme uygulamada kapalıdır (userData/settings.json: autoUpdate).
+name: desktop
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch: {}
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, cmd: "npx electron-builder --win nsis portable --x64 --publish never" }
+          - { os: macos-latest, cmd: "npx electron-builder --mac --publish never" }
+          - { os: ubuntu-latest, cmd: "npx electron-builder --linux AppImage --publish never" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck && npm test
+      - run: npm run build:electron
+      - run: ${{ matrix.cmd }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "desktop-${{ matrix.os }}", path: "release-desktop/*.{exe,dmg,AppImage,zip,yml}" }

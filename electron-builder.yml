@@ -1,0 +1,43 @@
+appId: com.taktikalancizici.app
+productName: Taktik Alan Çizici
+copyright: Taktik Alan Çizici
+artifactName: TaktikAlanCizici-${version}-${os}-${arch}.${ext}
+directories: { output: release-desktop, buildResources: build }
+files:
+  - dist-electron/**
+  - package.json
+  - "!**/*.map"
+asar: true
+electronLanguages: [tr, en-US]
+extraMetadata: { main: dist-electron/main.cjs }
+# .tac proje uzantısı uygulamayla ilişkilendirilir (eski .json projeleri "Proje aç" ve sürükle-bırak ile açılır; .json ilişkilendirilmez)
+fileAssociations:
+  - { ext: tac, name: Taktik Alan Çizici projesi, description: Taktik Alan Çizici projesi, role: Editor, icon: icon.png }
+# Otomatik güncelleme altyapısı hazır ama uygulama içinde KAPALI (userData/settings.json: autoUpdate=false).
+# GitHub Releases hazır olunca owner/repo doğrulanır ve ayar açılır.
+publish:
+  - { provider: github, owner: denizdumbak, repo: my-telestration-app, releaseType: release }
+win:
+  icon: build/icon.png
+  target:
+    - { target: nsis, arch: [x64] }
+    - { target: portable, arch: [x64] }
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  shortcutName: Taktik Alan Çizici
+portable: { artifactName: "TaktikAlanCizici-${version}-portable-${arch}.${ext}" }
+mac:
+  icon: build/icon.png
+  category: public.app-category.sports
+  identity: null                    # imzasız / noter onaysız
+  target: [{ target: dmg, arch: [x64, arm64] }]
+dmg: { artifactName: "TaktikAlanCizici-${version}-mac-${arch}.${ext}" }
+linux:
+  icon: build/icon.png
+  category: Graphics
+  target: [{ target: AppImage, arch: [x64] }]
+  mimeTypes: [application/x-tac-project]
+appImage: { artifactName: "TaktikAlanCizici-${version}-linux-${arch}.${ext}" }

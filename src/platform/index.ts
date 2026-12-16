@@ -1,5 +1,5 @@
 import type { Platform } from "./types";
-export type { Platform } from "./types";
+export type { Platform, ExternalItem } from "./types";
 
 let current: Platform | null = null;
 /** Başlangıçta bir kez çağrılır (main.ts). Electron sürümünde burada electron uygulaması verilecek. */

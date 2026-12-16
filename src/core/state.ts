@@ -36,7 +36,7 @@ export const S = {
   // video modu
   videoMode: false,
   videoName: "",
-  videoFile: null as File | null,
+  videoFile: null as { arrayBuffer(): Promise<ArrayBuffer> } | null,
   stops: [] as Stop[],
   activeStop: null as Stop | null,
   engine: null as Engine | null,

@@ -20,6 +20,12 @@ export interface ProjectSaveRequest {
 export interface ProjectSaveResult { name: string; handle: unknown }
 export interface OpenedProject { file: File; handle: unknown }
 
+/** Dışarıdan gelen öğe: masaüstünde dosya diyaloğu, sürükle-bırak, çift tıklama ya da "Son açılanlar". */
+export type ExternalItem =
+  | { kind: "video"; name: string; url: string }
+  | { kind: "image"; file: File }
+  | { kind: "project"; file: File; handle: unknown };
+
 export interface Platform {
   readonly kind: PlatformKind;
   /** Aynı dosyanın üzerine kaydedebilir mi (File System Access / Electron fs). Hayır ise her kayıt indirme olarak sunulur. */
@@ -34,6 +40,14 @@ export interface Platform {
   onLaunchFile(cb: (file: File, handle: unknown) => void): void;
   /** Kaydedilmemiş değişiklik varken pencere kapanmasını engelleyen koruma. */
   setUnsavedGuard(hasUnsaved: () => boolean): void;
+  /** (Masaüstü) Yerel menü komutu geldiğinde çağrılır. */
+  onMenuCommand?(cb: (cmd: string) => void): void;
+  /** (Masaüstü) Görüntü/video/proje seçme penceresi. Video diskten akıtılır, belleğe kopyalanmaz. */
+  openMedia?(): Promise<ExternalItem | null>;
+  /** (Masaüstü) Pencereye bırakılan dosyayı öğeye çevirir; tanınmazsa null. */
+  itemFromDrop?(f: File): Promise<ExternalItem | null>;
+  /** (Masaüstü) Uygulama dışından (çift tıklama, son açılanlar, ikinci örnek) gelen öğeler. */
+  onOpenItem?(cb: (item: ExternalItem) => void): void;
   /** Çevrimdışı çalışma (service worker vb.). */
   enableOffline(): void;
   /** Küçük tercih deposu (menü konumları vb.). */

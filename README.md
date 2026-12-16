@@ -91,3 +91,15 @@ Dosya açma/kaydetme, indirme/dışa aktarma, tercih saklama, "açılışta dosy
 ### Bilinen sınırlar
 - Nesne tipi (`Obj`) gevşek tiplidir (türe göre değişen alanlar); sıkı birleşik tipler sonraki işlerden biri.
 - MP4 dışa aktarma Chromium tabanlı tarayıcı ister; WebCodecs yoksa gerçek zamanlı kayda (MediaRecorder) düşer. Google Fonts çevrimiçi yüklenir; çevrimdışıyken yedek yazı tipleri kullanılır.
+
+## Masaüstü uygulaması (Electron, v2.3.0)
+
+Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana süreç, preload, menü, ayarlar, güncelleyici).
+
+- Geliştirme: `npm run electron` (derler ve açar) · Test: `npm run test:electron` (Playwright `_electron`, `xvfb-run` gerekebilir)
+- Paketlenmiş uygulamayı test: `TAC_ELECTRON_EXE=/yol/TaktikAlanCizici-*.AppImage npx playwright test -c playwright.electron.config.ts`
+- Paket: `npm run dist:linux | dist:win | dist:mac` (çıktı `release-desktop/`). dmg yalnızca macOS'ta, NSIS kurulumu yalnızca Windows'ta ya da wine ile derlenir; `.github/workflows/desktop.yml` üçünü de CI'da üretir.
+- Wine olmayan ortamda Windows için: `npx electron-builder --win portable zip --x64 -c.win.signAndEditExecutable=false` (exe simgesi/sürüm bilgisi yazılmaz).
+- Güvenlik: contextIsolation, sandbox, nodeIntegration kapalı; yalnızca `tac://app` paket dosyaları yüklenir (CSP), tüm dış ağ istekleri engellenir, IPC gönderen sayfayı doğrular.
+- Proje uzantısı `.tac` (içerik JSON, şema aynı). Eski `.json` dosyaları "Proje aç" ve sürükle-bırakla açılır.
+- Otomatik güncelleme: `electron-updater` kurulu, varsayılan KAPALI. Açmak için userData/settings.json içinde `"autoUpdate": true` ve GitHub Releases yayını gerekir.

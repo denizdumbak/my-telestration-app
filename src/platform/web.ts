@@ -8,7 +8,7 @@ type W = Window & {
   claude?: { use?(name: string): Promise<{ save(o: { filename: string; data: Blob | string }): Promise<void> }> };
   launchQueue?: { setConsumer(cb: (p: { files?: FSHandle[] }) => void): void };
 };
-const FS_TYPES = [{ description: "Taktik Alan Çizici projesi", accept: { "application/json": [".json"] } }];
+const FS_TYPES = [{ description: "Taktik Alan Çizici projesi", accept: { "application/json": [".json", ".tac"] } }];
 
 /** Tarayıcı / PWA / artifact görüntüleyici uygulaması. */
 export function createWebPlatform(ui: PlatformUi): Platform {
@@ -26,7 +26,7 @@ export function createWebPlatform(ui: PlatformUi): Platform {
   }
   function pickJsonViaInput(): Promise<File | null> {
     return new Promise((res) => {
-      const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".json,application/json";
+      const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".json,.tac,application/json";
       inp.addEventListener("change", () => res(inp.files && inp.files[0] ? inp.files[0] : null));
       inp.addEventListener("cancel", () => res(null));
       inp.click();

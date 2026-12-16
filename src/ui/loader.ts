@@ -8,6 +8,7 @@ import { $ } from "./dom";
 import { toast } from "./toast";
 import { leaveVideoMode, loadVideo } from "../video/stops";
 import { openProject, resetProjectState } from "../export/project-io";
+import { platform, type ExternalItem } from "../platform";
 
 /** Başlangıçta gösterilen örnek saha çizimi. */
 export function sampleImage(): HTMLCanvasElement {
@@ -53,6 +54,18 @@ export function loadFile(f: File | null | undefined) {
   rd.readAsDataURL(f);
 }
 
+/** Platformdan gelen öğeyi (video / görüntü / proje) uygun yükleyiciye verir. */
+export function openExternal(it: ExternalItem) {
+  if (it.kind === "video") loadVideo(it);
+  else if (it.kind === "image") loadFile(it.file);
+  else openProject(it.file, it.handle);
+}
+/** Masaüstünde yerel seçici; tarayıcıda gizli dosya girdisi. */
+export async function openMediaDialog() {
+  if (!platform.openMedia) { ($("file") as HTMLInputElement).click(); return; }
+  try { const it = await platform.openMedia(); if (it) openExternal(it); } catch (_) { toast("Dosya açılamadı"); }
+}
+
 /** Dosya seçici, sürükle-bırak ve yapıştırma ile görüntü/video/proje yükleme. */
 export function initLoader() {
   const fileInput = $("file") as HTMLInputElement;
@@ -63,7 +76,8 @@ export function initLoader() {
   window.addEventListener("drop", (e) => {
     e.preventDefault(); stage.classList.remove("drag");
     const f = e.dataTransfer && e.dataTransfer.files[0];
-    if (f && f.name.endsWith(".json")) openProject(f); else loadFile(f);
+    if (f && platform.itemFromDrop) { void platform.itemFromDrop(f).then((it) => { if (it) openExternal(it); else toast("Bu dosya türü desteklenmiyor"); }); return; }
+    if (f && /\.(json|tac)$/i.test(f.name)) openProject(f); else loadFile(f);
   });
   window.addEventListener("paste", (e) => {
     const t = e.target as HTMLElement | null;

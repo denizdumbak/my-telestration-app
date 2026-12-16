@@ -17,7 +17,7 @@ import { initLayout, toggleFocus, togglePanel } from "./ui/layout";
 import { openMenu } from "./ui/menu";
 import { exportVideo } from "./video/export-webcodecs";
 import { video } from "./video/element";
-import { initLoader, sampleImage, setImage } from "./ui/loader";
+import { initLoader, openExternal, openMediaDialog, sampleImage, setImage } from "./ui/loader";
 import { $ } from "./ui/dom";
 import { toast } from "./ui/toast";
 import { exportPng } from "./export/png";
@@ -27,6 +27,8 @@ import { initDrawKind } from "./video/draw-kind";
 import { frameMaskStats } from "./render/frame-mask";
 import { setPlatform, platform } from "./platform";
 import { createWebPlatform } from "./platform/web";
+import { createElectronPlatform, getBridge } from "./platform/electron";
+import { duplicate } from "./core/model";
 
 function sampleScene() {
   const P = SAMPLE_PLAYERS;
@@ -43,10 +45,12 @@ function sampleScene() {
 
 function boot() {
   S.cv = $("cv") as HTMLCanvasElement; S.ctx = S.cv.getContext("2d")!;
-  setPlatform(createWebPlatform({
+  const pui = {
     toast,
-    showImagePreview(blob) { ($("modalImg") as HTMLImageElement).src = URL.createObjectURL(blob); $("modal").hidden = false; },
-  }));
+    showImagePreview(blob: Blob) { ($("modalImg") as HTMLImageElement).src = URL.createObjectURL(blob); $("modal").hidden = false; },
+  };
+  const bridge = getBridge();
+  setPlatform(bridge ? createElectronPlatform(bridge, pui) : createWebPlatform(pui));
   platform.setUnsavedGuard(() => S.dirty && (S.objects.length > 0 || S.stops.length > 0));
 
   // üst çubuk ve odak modu menüsü: tüm eylemler data-act ile tek yerden bağlanır
@@ -57,7 +61,7 @@ function boot() {
   };
   document.querySelectorAll<HTMLElement>("[data-act]").forEach((b) => b.addEventListener("click", () => ACTS[b.dataset.act!]?.()));
   $("fileMenuBtn").addEventListener("click", (e) => openMenu(e.currentTarget as HTMLElement, [
-    { label: "Görüntü / video aç…", act: () => $("file").click() },
+    { label: "Görüntü / video aç…", act: () => void openMediaDialog() },
     { label: "Proje aç…", key: "Ctrl+O", act: ACTS.openProj },
     { sep: true },
     { label: "Projeyi kaydet", key: "Ctrl+S", act: ACTS.saveProj },
@@ -80,6 +84,13 @@ function boot() {
   setTool("select");
   S.dirty = false;
   platform.onLaunchFile((f, h) => openProject(f, h));
+  // masaüstü: yerel menü komutları ve dışarıdan gelen dosyalar
+  const CMDS: Record<string, () => void> = {
+    ...ACTS, openMedia: () => void openMediaDialog(), saveAs: () => void saveProject(true), exportVideo: () => void (S.videoMode && exportVideo()),
+    duplicate, togToolbar: () => void togglePanel("toolbar"),
+  };
+  platform.onMenuCommand?.((cmd) => CMDS[cmd]?.());
+  platform.onOpenItem?.(openExternal);
   platform.enableOffline();
   if (document.fonts) {
     void Promise.all(FONTS.map((f) => document.fonts.load(`600 40px "${f}"`).catch(() => {}))).then(() => render());

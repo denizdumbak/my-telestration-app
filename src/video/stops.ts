@@ -28,10 +28,14 @@ export function recomputeStopMasks() {
 }
 
 // ---- video yükleme / çıkış ----
-export function loadVideo(f: File) {
+/** Video kaynağı: tarayıcıda File (blob URL), masaüstünde diskten akıtılan URL. */
+export type VideoSource = File | { name: string; url: string };
+export function loadVideo(f: VideoSource) {
   stopEngine();
   if (video.src) URL.revokeObjectURL(video.src);
-  video.src = URL.createObjectURL(f); S.videoName = f.name; S.videoFile = f;
+  if (f instanceof File) { video.src = URL.createObjectURL(f); S.videoFile = f; }
+  else { const url = f.url; video.src = url; S.videoFile = { arrayBuffer: () => fetch(url).then((r) => r.arrayBuffer()) }; }
+  S.videoName = f.name;
   video.onloadedmetadata = async () => {
     const sc = Math.min(1, MAX_W / video.videoWidth);
     const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);   // H.264 çift piksel boyutu ister

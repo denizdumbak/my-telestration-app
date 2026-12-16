@@ -2,3 +2,6 @@ node_modules/
 dist/
 test-results/
 playwright-report/
+dist-electron/
+release-desktop/
+release/
