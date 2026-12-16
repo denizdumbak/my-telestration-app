@@ -6,6 +6,8 @@ import { snap } from "./history";
 import { curTime, video } from "../video/element";
 import { DEFAULT_LEN, inRange } from "./range";
 import { renderAll } from "../render/overlay";
+import { cal } from "./calib";
+import { RING_RM, SPOT_RM, VISION_BWM } from "./geometry";
 import { toast } from "../ui/toast";
 
 /** Çizimi bulur. Durak içindeyken aralık çizimlerine (arka plan) bağlı etiket/bağlantılar da çözülebilsin diye ikinci listeye de bakar. */
@@ -14,6 +16,7 @@ export const byId = (id: number | null | undefined) => (id == null ? undefined :
 export const rangeCtx = () => S.videoMode && !S.activeStop;
 export const isVisibleNow = (o: Obj) => !rangeCtx() || inRange(o, curTime());
 export const selected = () => S.objects.filter((o) => S.selIds.has(o.id));
+export const isAreaTool = () => S.tool === "area" || S.tool === "marea";
 export const sel = () => (S.selIds.size === 1 ? byId([...S.selIds][0]) : null);
 export const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
 export const isGround = (o: Obj) => (o.ground != null ? !!o.ground : GROUND_DEFAULT[o.type]);
@@ -24,6 +27,13 @@ export function labelPos(o: Obj): Pt { if (o.anchor != null) { const r = byId(o.
 
 export function add(type: Obj["type"], props: Record<string, unknown>, index?: number): Obj {
   const o = { id: S.seq++, type, ...clone(defaults[type]), ...props } as Obj;
+  // Kalibrasyonlu bağlamda halka, spotlight, görüş ve zemin şekilleri saha düzleminde metre ölçüsüyle çizilir (pm = "pitch metric")
+  if (cal() && (type === "ring" || type === "spot" || (type === "shape" && o.ground !== false))) {
+    o.pm = 1;
+    if (type === "ring" && o.rm == null) o.rm = RING_RM;
+    if (type === "spot" && o.rm == null) o.rm = SPOT_RM;
+    if (type === "shape" && o.kind === "vision" && o.bwm == null) o.bwm = VISION_BWM;
+  }
   if (rangeCtx()) setInterval_(o, props);
   if (index == null) S.objects.push(o); else S.objects.splice(index, 0, o);
   return o;
@@ -58,7 +68,10 @@ export function removeObj(id: number) {
 }
 export function translate(o: Obj, dx: number, dy: number) {
   const mv = (p: Pt): Pt => [p[0] + dx, p[1] + dy];
-  if (o.type === "ring" || o.type === "spot") { o.x += dx; o.y += dy; }
+  if (o.type === "ring" || o.type === "spot" || o.type === "lens") { o.x += dx; o.y += dy; }
+  else if (o.type === "dist") { o.a = mv(o.a); o.b = mv(o.b); }
+  else if (o.type === "angle") { o.a = mv(o.a); o.v = mv(o.v); o.b = mv(o.b); }
+  else if (o.type === "grid") { /* sahaya bağlı, taşınmaz */ }
   else if (o.type === "area" || o.type === "pen") o.pts = o.pts.map(mv);
   else if (o.type === "arrow") { o.a = mv(o.a); o.b = mv(o.b); o.c = mv(o.c); }
   else if (o.type === "link") { if (typeof o.from !== "number") o.from = mv(o.from); if (typeof o.to !== "number") o.to = mv(o.to); }

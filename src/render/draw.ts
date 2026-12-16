@@ -1,7 +1,8 @@
 import { S } from "../core/state";
 import { U } from "../core/units";
 import { col, rgba } from "../core/color";
-import { arrowCtrl, dist, qpt, ringR, spotGeom, visionGeom } from "../core/geometry";
+import { arrowCtrl, dist, qpt, ringPts, ringR, shapePoly, spotGeom, visionGeom } from "../core/geometry";
+import { drawAngle, drawDist, drawGrid, drawLens, drawAreaMeasure } from "./measure";
 import { byId, endPt, labelPos, ringOp, ringSw } from "../core/model";
 import type { Obj, Pt } from "../core/types";
 
@@ -22,14 +23,12 @@ export const fontStr = (font: string, size: number, bold: boolean) => `${bold ? 
 /** Görüşte tarama: koninin içinde oyuncudan baktığı yere ilerleyen kavisli ışık dalgası (yön değişmez). */
 export function scanWave(g: G, o: Obj, q: number, a: number) {
   if (q <= 0 || q >= 1 || a <= 0) return;
-  const G_ = visionGeom(o), d = G_.L * q, w = G_.w0 + (G_.w1 - G_.w0) * q;
-  const c: Pt = [o.p1[0] + G_.u[0] * d, o.p1[1] + G_.u[1] * d];
+  const V = visionGeom(o), { L, w0, w1 } = V.lw, d = L * q, w = w0 + (w1 - w0) * q;
   g.save();
-  g.beginPath(); g.moveTo(...G_.poly[0]); G_.poly.slice(1).forEach((pt) => g.lineTo(...pt)); g.closePath(); g.clip();
+  g.beginPath(); g.moveTo(...V.poly[0]); V.poly.slice(1).forEach((pt) => g.lineTo(...pt)); g.closePath(); g.clip();
   g.beginPath();
   for (let i = 0; i <= 24; i++) {
-    const t = -1 + (2 * i) / 24, bend = (1 - t * t) * w * 0.32;
-    const x = c[0] + G_.n[0] * w * t + G_.u[0] * bend, y = c[1] + G_.n[1] * w * t + G_.u[1] * bend;
+    const t = -1 + (2 * i) / 24, bend = (1 - t * t) * w * 0.32, [x, y] = V.at(d + bend, w * t);
     if (i) g.lineTo(x, y); else g.moveTo(x, y);
   }
   g.globalAlpha *= a; g.strokeStyle = col(o.strokeColor || "#FFFFFF"); g.lineWidth = Math.max(1.5, 2.6 * U()); g.lineCap = "round";
@@ -61,11 +60,17 @@ export function drawSpot(g: G, o: Obj, bottomY: number, a: number, ringA: number
   g.restore();
 }
 
+/** Halka çemberi yolu: kalibrasyonlu bağlamda saha düzleminde gerçek çemberin izdüşümü, değilse elips. */
+export function ringPath(g: G, o: Obj, sx: number, rx: number, ry: number) {
+  const pts = ringPts(o, sx); g.beginPath();
+  if (pts) { g.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) g.lineTo(...pts[i]); g.closePath(); }
+  else g.ellipse(o.x, o.y, rx * sx, ry * sx, 0, 0, Math.PI * 2);
+}
 export const DRAW: Record<string, (g: G, o: Obj) => void> = {
   ring(g, o) {
     const [rx, ry] = ringR(o), u = U(), c = o.color, op = ringOp(o), sw = ringSw(o) * u;
     g.save();
-    const ell = (sx = 1) => { g.beginPath(); g.ellipse(o.x, o.y, rx * sx, ry * sx, 0, 0, Math.PI * 2); };
+    const ell = (sx = 1) => ringPath(g, o, sx, rx, ry);
     if (o.style === "koyu") { ell(); g.fillStyle = `rgba(20,20,20,${op})`; g.fill(); g.strokeStyle = col(c); g.lineWidth = sw; if (sw > 0) g.stroke(); }
     else if (o.style === "ikiton") { ell(); g.strokeStyle = col(c); g.lineWidth = sw; if (sw > 0) g.stroke(); ell(0.84); g.fillStyle = `rgba(255,255,255,${op})`; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = Math.max(1, sw * 0.33); g.stroke(); }
     else { ell(); g.fillStyle = rgba(c, op); g.fill(); g.strokeStyle = col(c); g.lineWidth = sw; if (sw > 0) g.stroke(); }
@@ -77,6 +82,7 @@ export const DRAW: Record<string, (g: G, o: Obj) => void> = {
     if (o.pts.length >= 3) { g.fillStyle = o.pattern === "tarali" ? hatchPattern(g, o.color, o.op) : rgba(o.color, o.op); g.fill(); }
     if (o.edge || o.pts.length < 3) { g.lineJoin = "round"; g.strokeStyle = col(o.edgeColor); g.lineWidth = o.ew * U(); g.stroke(); }
     g.restore();
+    if (o.meas && o.pts.length >= 3) drawAreaMeasure(g, o);
   },
   arrow(g, o) {
     const u = U(), w = o.w * u, head = w * 4.2, c = arrowCtrl(o);
@@ -147,8 +153,10 @@ export const DRAW: Record<string, (g: G, o: Obj) => void> = {
       return;
     }
     const x = Math.min(o.p1[0], o.p2[0]), y = Math.min(o.p1[1], o.p2[1]), w = Math.abs(o.p2[0] - o.p1[0]), h = Math.abs(o.p2[1] - o.p1[1]);
+    const poly = shapePoly(o);
     g.save(); g.beginPath();
-    if (o.kind === "rect") g.rect(x, y, w, h); else g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    if (poly) { g.moveTo(...poly[0]); poly.slice(1).forEach((q) => g.lineTo(...q)); g.closePath(); g.lineJoin = "round"; }
+    else if (o.kind === "rect") g.rect(x, y, w, h); else g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
     g.fillStyle = rgba(o.color, o.op); g.fill();
     if (o.stroke) { g.strokeStyle = col(o.strokeColor); g.lineWidth = o.sw * U(); g.stroke(); }
     g.restore();
@@ -163,3 +171,4 @@ export const DRAW: Record<string, (g: G, o: Obj) => void> = {
     g.lineTo(...pts[pts.length - 1]); g.stroke(); g.restore();
   },
 };
+DRAW.dist = drawDist; DRAW.angle = drawAngle; DRAW.lens = drawLens; DRAW.grid = drawGrid;

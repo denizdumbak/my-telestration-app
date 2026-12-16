@@ -8,6 +8,7 @@ import { toggleDock } from "../ui/docks";
 import { isFocus, togglePanel, toggleFocus } from "../ui/layout";
 import { nudgeSpeed } from "../video/timeline";
 import { setTool } from "./toolbar";
+import { addGrid, cancelAngle } from "./measure-tools";
 import { deleteSelectedKey, insertKeyNow, trackBegin, trackCommit } from "./track-edit";
 import { setDrawKind } from "../video/draw-kind";
 import { saveProject, openProjectDialog } from "../export/project-io";
@@ -40,7 +41,7 @@ export function initKeyboard() {
       return;
     }
     if (e.key === "Enter" && S.draftArea != null) { finishArea(); return; }
-    if (e.key === "Escape") { if (S.draftArea != null) finishArea(); S.linkStart = null; S.selIds = new Set(); S.selV = -1; renderAll(); return; }
+    if (e.key === "Escape") { cancelAngle(); if (S.calibDraft) S.calibDraft.sel = null; if (S.draftArea != null) finishArea(); S.linkStart = null; S.selIds = new Set(); S.selV = -1; renderAll(); return; }
     if (mod || e.altKey) return;
     if (S.videoMode && e.key === " ") { e.preventDefault(); if (S.engine) stopEngine(); else startEngine(); return; }
     if (S.videoMode && !S.selIds.size && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); void stepFrame((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1)); return; }
@@ -50,6 +51,7 @@ export function initKeyboard() {
     }
     const kk = e.key.toLocaleLowerCase("tr");
     if (kk === "f") { toggleFocus(); return; }
+    if (kk === "q") { addGrid(); return; }
     if (S.videoMode && kk === "r") { setDrawKind(S.drawKind === "range" ? "stop" : "range"); return; }
     if (S.videoMode && kk === "i") { insertKeyNow(); return; }
     if (S.videoMode && (e.key === "[" || e.key === "]")) { nudgeSpeed(e.key === "]" ? 1 : -1); return; }

@@ -1,8 +1,10 @@
 import { S } from "../core/state";
 import { U } from "../core/units";
 import { K } from "../core/canvas";
-import { arrowPts, centroid, dist, inside, polyDist, qpt, ringR, segDist, spotGeom, visionGeom } from "../core/geometry";
-import { byId, endPt, isVisibleNow, sel, selected } from "../core/model";
+import { arrowPts, centroid, dist, inside, polyDist, qpt, ringR, ringRm, segDist, shapePoly, spotGeom, SPOT_RM, visionGeom, pmOn } from "../core/geometry";
+import { setCalTime, toImage, toPitch } from "../core/calib";
+import { drawCalibOverlay } from "./calib-overlay";
+import { byId, endPt, isAreaTool, isVisibleNow, sel, selected } from "../core/model";
 import { applyKeyframes } from "../core/track";
 import { curTime } from "../video/element";
 import type { Handle, Obj, Pt } from "../core/types";
@@ -14,8 +16,15 @@ import { updateButtons } from "../core/history";
 // ---- tutamaçlar ve sınırlar ----
 export function handlesOf(o: Obj | null | undefined): Handle[] {
   const H: Handle[] = []; if (!o) return H;
-  if (o.type === "ring") { const [rx] = ringR(o); H.push({ k: "size", p: [o.x + rx, o.y] }); }
-  if (o.type === "spot") { const { rx, h } = spotGeom(o); H.push({ k: "size", p: [o.x + rx, o.y] }, { k: "sh", p: [o.x, o.y - h], mid: true }); }
+  const sizeHandle = (rm: number): Pt => {   // saha düzleminde yarıçap tutamacı: merkezin yanında rm metre
+    const [rx] = ringR(o); if (!pmOn(o)) return [o.x + rx, o.y];
+    const C = toPitch([o.x, o.y]), q = C && toImage([C[0] + rm, C[1]]); return q || [o.x + rx, o.y];
+  };
+  if (o.type === "ring") H.push({ k: "size", p: sizeHandle(ringRm(o)) });
+  if (o.type === "spot") { const { h } = spotGeom(o); H.push({ k: "size", p: sizeHandle(o.rm != null ? o.rm : SPOT_RM) }, { k: "sh", p: [o.x, o.y - h], mid: true }); }
+  if (o.type === "dist") H.push({ k: "a", p: o.a }, { k: "b", p: o.b });
+  if (o.type === "angle") H.push({ k: "aa", p: o.a }, { k: "av", p: o.v }, { k: "ab", p: o.b });
+  if (o.type === "lens") H.push({ k: "lr", p: [o.x + o.size * U(), o.y] });
   if (o.type === "arrow") { H.push({ k: "a", p: o.a }, { k: "b", p: o.b }); if (o.curved) H.push({ k: "c", p: qpt(o.a, o.c, o.b, 0.5), mid: true }); }
   if (o.type === "link") { if (typeof o.from !== "number") H.push({ k: "from", p: o.from }); if (typeof o.to !== "number") H.push({ k: "to", p: o.to }); }
   if (o.type === "shape") { H.push({ k: "p1", p: o.p1 }, { k: "p2", p: o.p2 }); if (o.kind === "vision") H.push({ k: "bw", p: visionGeom(o).handle, mid: true }); }
@@ -35,7 +44,10 @@ export function boundsOf(o: Obj): [number, number, number, number] | null {
   else if (o.type === "area" || o.type === "pen") pts = o.pts;
   else if (o.type === "arrow") pts = arrowPts(o, 20);
   else if (o.type === "link") pts = [endPt(o.from), endPt(o.to)].filter(Boolean) as Pt[];
-  else if (o.type === "shape") pts = o.kind === "vision" ? visionGeom(o).poly : [o.p1, o.p2];
+  else if (o.type === "shape") pts = o.kind === "vision" ? visionGeom(o).poly : shapePoly(o) || [o.p1, o.p2];
+  else if (o.type === "dist") pts = [o.a, o.b];
+  else if (o.type === "angle") pts = [o.a, o.v, o.b];
+  else if (o.type === "lens") { const r = o.size * U(); pts = [[o.x - r, o.y - r], [o.x + r, o.y + r]]; }
   if (!pts.length) return null;
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -68,7 +80,7 @@ function drawSelection() {
 // ---- ana render ----
 export function render() {
   const ctx = S.ctx, cv = S.cv;
-  bbox.clear();
+  bbox.clear(); setCalTime(S.videoMode ? curTime() : 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
   if (S.videoMode) {
     const t = curTime();
@@ -86,7 +98,8 @@ export function render() {
   const k = K();
   const dashLine = (a: Pt, b: Pt) => { ctx.save(); ctx.setLineDash([8 * k, 6 * k]); ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); ctx.restore(); };
   if (S.tool === "link" && S.linkStart != null && S.mouse) { const a = endPt(S.linkStart); if (a) dashLine(a, S.mouse); }
-  if (S.tool === "area" && S.draftArea != null && S.mouse) { const d = byId(S.draftArea); if (d && d.pts.length) dashLine(d.pts[d.pts.length - 1], S.mouse); }
+  if (isAreaTool() && S.draftArea != null && S.mouse) { const d = byId(S.draftArea); if (d && d.pts.length) dashLine(d.pts[d.pts.length - 1], S.mouse); }
+  if (S.tool === "calib") drawCalibOverlay(ctx);
   drawSelection();
   const drag = S.drag;
   if (drag && drag.kind === "marquee") {
@@ -110,6 +123,11 @@ export function hitObject(p: Pt): Obj | null {
     else if (o.type === "link") { const a = endPt(o.from), b = endPt(o.to); if (a && b && segDist(p, a, b) < o.w * U() + tol) return o; }
     else if (o.type === "label" || o.type === "text") { const b = bbox.get(o.id); if (b && p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]) return o; }
     else if (o.type === "shape" && o.kind === "vision") { const G = visionGeom(o); if (inside(G.poly, ...p) || polyDist(p, [...G.poly, G.poly[0]]) < tol) return o; }
+    else if (o.type === "dist") { if (segDist(p, o.a, o.b) < (o.w || 3) * U() + tol) return o; }
+    else if (o.type === "angle") { if (segDist(p, o.a, o.v) < (o.w || 3) * U() + tol || segDist(p, o.v, o.b) < (o.w || 3) * U() + tol) return o; }
+    else if (o.type === "lens") { if (dist(p, [o.x, o.y]) <= o.size * U() + tol) return o; }
+    else if (o.type === "grid") continue;
+    else if (o.type === "shape" && shapePoly(o)) { const sp = shapePoly(o)!; if (inside(sp, ...p) || polyDist(p, [...sp, sp[0]]) < tol) return o; }
     else if (o.type === "shape") { const b = boundsOf(o)!; if (p[0] >= b[0] - tol && p[0] <= b[2] + tol && p[1] >= b[1] - tol && p[1] <= b[3] + tol) return o; }
     else if (o.type === "pen") { if (o.pts.length > 1 && polyDist(p, o.pts) < o.w * U() + tol) return o; }
   }

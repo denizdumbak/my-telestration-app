@@ -2,8 +2,14 @@ import { S } from "../core/state";
 import { defaults } from "../core/constants";
 import { K, clampPt, toImg } from "../core/canvas";
 import { U } from "../core/units";
-import { dist, ringR, visionGeom } from "../core/geometry";
-import { add, byId, clone, finishArea, isVisibleNow, removeObj, sel, select, translateSelection } from "../core/model";
+import { dist, ringR } from "../core/geometry";
+import { add, byId, clone, finishArea, isAreaTool, isVisibleNow, removeObj, sel, select, translateSelection } from "../core/model";
+import { pmOn, visionGeom as visionG } from "../core/geometry";
+import { toPitch } from "../core/calib";
+import { calibDown, calibMove, calibUp } from "./calib-tool";
+import { angleClick, angleMove } from "./measure-tools";
+import { toast } from "../ui/toast";
+import { hasCal } from "../core/calib";
 import { snap } from "../core/history";
 import { boundsOf, hitHandle, hitObject, hitRing, render, renderAll } from "../render/overlay";
 import { resetPropSnap } from "../ui/panel";
@@ -21,32 +27,38 @@ function focusText() {
   f(); requestAnimationFrame(f);
 }
 
+/** Çizim başlamadan önce video bağlamını hazırlar: oynuyorsa durdurur, durak/aralık türüne göre durak açar ya da kapatır. false: çizilecek bir şey yok (seç aracı, boş sahne). */
+export function ensureDrawContext(): boolean {
+  if (!S.videoMode) return true;
+  if (S.engine) {   // oynarken çizime başlanırsa video o karede durur ve çizim oraya eklenir
+    if (S.tool === "select") return false;
+    const fz = S.engine.frozen && S.engine.frozen.stop;
+    stopEngine();
+    if (fz && S.drawKind === "stop") enterStop(fz);
+  }
+  // Yeni çizimin türünü "Çizim: Durak / Aralık" seçimi belirler. Aralık: durak dışında, oynarken ekranda kalan çizim
+  if (S.tool !== "select" && S.drawKind === "range" && S.activeStop) exitStop();
+  if (!S.activeStop) {
+    if (S.tool === "select") { if (!S.rangeObjs.length) return false; }
+    else if (S.drawKind === "stop") addStop();
+  }
+  return true;
+}
+
 function onPointerDown(e: PointerEvent) {
   if (e.button === 2) return;
   const cv = S.cv, p = toImg(e), additive = e.ctrlKey || e.metaKey || e.shiftKey;
-  if (S.videoMode) {
-    if (S.engine) {   // oynarken çizime başlanırsa video o karede durur ve çizim oraya eklenir
-      if (S.tool === "select") return;
-      const fz = S.engine.frozen && S.engine.frozen.stop;
-      stopEngine();
-      if (fz && S.drawKind === "stop") enterStop(fz);
-    }
-    // Yeni çizimin türünü "Çizim: Durak / Aralık" seçimi belirler. Aralık: durak dışında, oynarken ekranda kalan çizim
-    if (S.tool !== "select" && S.drawKind === "range" && S.activeStop) exitStop();
-    if (!S.activeStop) {
-      if (S.tool === "select") { if (!S.rangeObjs.length) return; }
-      else if (S.drawKind === "stop") addStop();
-    }
-  }
+  if (S.tool === "calib") { if (S.engine) stopEngine(); cv.setPointerCapture(e.pointerId); calibDown(p); return; }   // kalibrasyon duraklar oluşturmaz
+  if (!ensureDrawContext()) return;
   cv.setPointerCapture(e.pointerId);
   resetPropSnap();
 
-  if (S.tool === "area" && S.draftArea != null) {
+  if (isAreaTool() && S.draftArea != null) {
     const d = byId(S.draftArea);
     if (d && d.pts.length >= 3 && dist(p, d.pts[0]) <= 12 * K()) { finishArea(); select(d.id); setTool("select"); return; }
   }
   const h = !additive && hitHandle(p);
-  if (h && (S.tool === "select" || (S.tool === "area" && sel() && sel()!.id === S.draftArea))) {
+  if (h && (S.tool === "select" || (isAreaTool() && sel() && sel()!.id === S.draftArea))) {
     snap(); const o = sel()!;
     if (h.k === "m") { o.pts.splice(h.i! + 1, 0, p); S.selV = h.i! + 1; S.drag = { kind: "v", i: S.selV }; }
     else if (h.k === "v") { S.selV = h.i!; S.drag = { kind: "v", i: h.i! }; }
@@ -77,9 +89,9 @@ function onPointerDown(e: PointerEvent) {
     if (ex && ex.type === "spot") { select(ex.id); snap(); S.drag = { kind: "move", last: p, moved: false }; renderAll(); return; }
     snap(); const o = add("spot", { x: p[0], y: p[1] }); select(o.id); S.drag = { kind: "move", last: p, moved: true }; renderAll(); return;
   }
-  if (S.tool === "area") {
+  if (isAreaTool()) {
     if (S.draftArea != null) { const d = byId(S.draftArea)!; snap(); d.pts.push(p); S.selV = d.pts.length - 1; S.drag = { kind: "v", i: S.selV }; }
-    else { snap(); const o = add("area", { pts: [p] }); S.draftArea = o.id; select(o.id); S.selV = 0; S.drag = { kind: "v", i: 0 }; }
+    else { snap(); const o = add("area", { pts: [p], ...(S.tool === "marea" ? { meas: true, ground: false, color: "#2EC4C6", op: 0.3, edgeColor: "#FFD400" } : {}) }); S.draftArea = o.id; select(o.id); S.selV = 0; S.drag = { kind: "v", i: 0 }; }
     renderAll(); return;
   }
   if (S.tool === "arrow") { snap(); const o = add("arrow", { a: p, b: p, c: p }); select(o.id); S.drag = { kind: "create-arrow" }; renderAll(); return; }
@@ -102,6 +114,13 @@ function onPointerDown(e: PointerEvent) {
   if (S.tool === "text") { snap(); const o = add("text", { x: p[0], y: p[1] }); select(o.id); S.drag = { kind: "none", focus: true }; renderAll(); return; }
   if (S.tool === "shape") { snap(); const o = add("shape", { p1: p, p2: p }); select(o.id); S.drag = { kind: "p2", create: true }; renderAll(); return; }
   if (S.tool === "vision") { snap(); const o = add("shape", { ...clone(defaults.vision), p1: p, p2: p }); select(o.id); S.drag = { kind: "p2", create: true }; renderAll(); return; }
+  if (S.tool === "dist") { snap(); const o = add("dist", { a: p, b: p }); select(o.id); S.drag = { kind: "create-dist" }; if (!hasCal()) toast("Kalibrasyon yok: ölçüm piksel cinsinden gösterilir. Sağ panelden Saha kalibrasyonu (C) yap"); renderAll(); return; }
+  if (S.tool === "angle") { angleClick(p); return; }
+  if (S.tool === "lens") {
+    const ex = hitObject(p);
+    if (ex && ex.type === "lens") { select(ex.id); snap(); S.drag = { kind: "move", last: p, moved: false }; renderAll(); return; }
+    snap(); const o = add("lens", { x: p[0], y: p[1] }); select(o.id); S.drag = { kind: "move", last: p, moved: true }; renderAll(); return;
+  }
   if (S.tool === "pen") { snap(); const o = add("pen", { pts: [p] }); select(o.id); S.drag = { kind: "pen" }; renderAll(); return; }
 }
 
@@ -112,17 +131,29 @@ function onPointerMove(e: PointerEvent) {
   const drag = S.drag;
   if (!drag) {
     if (S.tool === "select") { const h = hitHandle(p); S.cv.style.cursor = h ? (h.plus ? "copy" : "grab") : hitObject(p) ? "move" : "default"; }
-    if ((S.tool === "link" && S.linkStart != null) || (S.tool === "area" && S.draftArea != null)) render();
+    if (S.tool === "angle" && angleMove(p)) return;
+    if (S.tool === "calib") { calibMove(p, null); return; }
+    if ((S.tool === "link" && S.linkStart != null) || (isAreaTool() && S.draftArea != null)) render();
     return;
   }
   if (drag.kind === "marquee") { drag.cur = p; render(); return; }
+  if (drag.kind === "calpt") { calibMove(p, drag); return; }
   if (TRACKED.has(drag.kind) && !drag.tracked) { trackBegin(); drag.tracked = true; }   // anahtar kare: ilk hareketten önce eski konum sabitlenir
   if (drag.kind === "move") { const d = drag as { last: Pt; moved: boolean }; translateSelection(p[0] - d.last[0], p[1] - d.last[1]); d.last = p; d.moved = true; trackCommit(); render(); return; }
   const o = sel(); if (!o || drag.kind === "none") return;
   const q = clampPt(p);
   switch (drag.kind) {
     case "v": o.pts[drag.i as number] = q; break;
-    case "size": o.size = Math.max(8, Math.abs(p[0] - o.x) / U()); break;
+    case "size": {
+      if (pmOn(o)) { const C = toPitch([o.x, o.y]), Q = toPitch(p); if (C && Q) o.rm = Math.max(0.3, Math.hypot(Q[0] - C[0], Q[1] - C[1])); }
+      else o.size = Math.max(8, Math.abs(p[0] - o.x) / U());
+      break;
+    }
+    case "lr": o.size = Math.max(10, dist(p, [o.x, o.y]) / U()); break;
+    case "aa": o.a = q; break;
+    case "av": o.v = q; break;
+    case "ab": o.b = q; break;
+    case "create-dist": o.b = q; break;
     case "sh": o.h = Math.max(40, (o.y - p[1]) / U()); break;
     case "a": o.a = q; break;
     case "b": o.b = q; break;
@@ -131,7 +162,7 @@ function onPointerMove(e: PointerEvent) {
     case "to": o.to = q; break;
     case "p1": o.p1 = q; break;
     case "p2": o.p2 = q; break;
-    case "bw": { const G = visionGeom(o); o.bw = Math.max(4, Math.abs((p[0] - o.p2[0]) * G.n[0] + (p[1] - o.p2[1]) * G.n[1]) * 2 / U()); break; }
+    case "bw": { const G = visionG(o), across = Math.abs(G.across(p)) * 2; if (G.pm) o.bwm = Math.max(0.5, across); else o.bw = Math.max(4, across / U()); break; }
     case "create-arrow": {
       o.b = q; const m = [(o.a[0] + q[0]) / 2, (o.a[1] + q[1]) / 2], dx = q[0] - o.a[0], dy = q[1] - o.a[1];
       const s = dx >= 0 ? -1 : 1;
@@ -146,6 +177,7 @@ function onPointerMove(e: PointerEvent) {
 function endPointer() {
   const drag = S.drag;
   if (!drag) return;
+  if (drag.kind === "calpt") { calibUp(); return; }
   const o = sel();
   if (drag.kind === "marquee") {
     const a = drag.start as Pt, b = drag.cur as Pt, x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
@@ -155,6 +187,7 @@ function endPointer() {
     S.drag = null; renderAll(); return;
   }
   if (o && drag.kind === "create-arrow" && dist(o.a, o.b) < 12 * K()) { S.undoStack.pop(); removeObj(o.id); }
+  if (o && drag.kind === "create-dist" && dist(o.a, o.b) < 12 * K()) { S.undoStack.pop(); removeObj(o.id); }
   if (o && drag.kind === "p2" && drag.create && dist(o.p1, o.p2) < 8 * K()) { S.undoStack.pop(); removeObj(o.id); }
   if (o && drag.kind === "pen" && o.pts.length < 2) { S.undoStack.pop(); removeObj(o.id); }
   if (drag.kind === "move" && !(drag as { moved: boolean }).moved) S.undoStack.pop();
@@ -177,7 +210,7 @@ export function initPointer() {
   cv.addEventListener("pointerleave", () => { S.mouse = null; if (!S.drag) render(); });
   cv.addEventListener("dblclick", (e) => {
     const p = toImg(e);
-    if (S.tool === "area" && S.draftArea != null) { const id = S.draftArea; finishArea(); if (byId(id)) { select(id); setTool("select"); } return; }
+    if (isAreaTool() && S.draftArea != null) { const id = S.draftArea; finishArea(); if (byId(id)) { select(id); setTool("select"); } return; }
     if (removeVertexAt(p)) return;
     const o = hitObject(p); if (o && (o.type === "text" || o.type === "label")) { select(o.id); renderAll(); focusText(); }
   });

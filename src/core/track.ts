@@ -9,7 +9,7 @@ export type Interp = "smooth" | "linear";
 export const KF_EPS = 1 / 60;
 
 export const isVisionObj = (o: Obj) => o.type === "shape" && o.kind === "vision";
-export const trackable = (o: Obj) => o.type === "ring" || o.type === "spot" || isVisionObj(o);
+export const trackable = (o: Obj) => o.type === "ring" || o.type === "spot" || o.type === "lens" || isVisionObj(o);
 export const readVals = (o: Obj): number[] => (isVisionObj(o) ? [o.p1[0], o.p1[1], o.p2[0], o.p2[1]] : [o.x, o.y]);
 export function writeVals(o: Obj, v: number[]) {
   if (isVisionObj(o)) { o.p1 = [v[0], v[1]]; o.p2 = [v[2], v[3]]; } else { o.x = v[0]; o.y = v[1]; }

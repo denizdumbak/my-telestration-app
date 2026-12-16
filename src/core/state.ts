@@ -1,5 +1,6 @@
 // Uygulamanın tek paylaşılan durumu. Modüller bu nesneyi okuyup yazar; DOM'a doğrudan bağlı değildir (tuval init'te verilir).
 import type { Drag, Engine, Obj, Pt, Stop, Teams, ToolId } from "./types";
+import type { CalPt, Calib } from "./calib";
 
 export const S = {
   cv: null as unknown as HTMLCanvasElement,
@@ -29,6 +30,15 @@ export const S = {
   maskShow: false,
   maskCanvas: null as HTMLCanvasElement | null,
   maskPreview: null as HTMLCanvasElement | null,
+  /** Saha kalibrasyonu (Faz 2): zaman anahtarlı homografiler; yoksa null. */
+  calib: null as Calib | null,
+  /** Kalibrasyon aracının üzerinde çalıştığı kare/noktalar ve seçili şablon noktası. */
+  calibDraft: null as { t: number; pts: CalPt[]; sel: string | null } | null,
+  /** Saha boyutu seçimi (m), kalibrasyon henüz yokken de ayarlanabilir. */
+  calibSize: [105, 68] as [number, number],
+  calibLines: true,
+  /** Açı aracı: çizilmekte olan açının kimliği ve hangi noktanın sıradaki olduğu. */
+  angleDraft: null as { id: number; step: number } | null,
   // arayüz modu ve oynatma
   mode: "draw" as "code" | "draw" | "present",
   speed: 1,

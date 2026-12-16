@@ -35,9 +35,10 @@ test.describe("yeni düzen: duman testleri (1400x800)", () => {
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up();
     await expect(page.locator(".flyout button[role^=menuitem]")).toHaveText([/Ok \/ çizgi/, /Bağlantı çizgisi/, /Kalem/, /Yazı/]);
     await page.keyboard.press("Escape"); await expect(page.locator(".flyout")).toHaveCount(0);
-    // ölçüm: yer tutucu
+    // ölçüm (Faz 2): beş araç ve saha ızgarası eylemi
     await grp("measure").click({ button: "right" });
-    await expect(page.locator(".flyout button:disabled")).toHaveCount(4);
+    await expect(page.locator(".flyout button[role^=menuitem]")).toHaveText([/Mesafe ölçümü/, /Açı ölçümü/, /Alan ölçümü/, /Büyüteç/, /Saha kalibrasyonu/, /Saha ızgarası/]);
+    await expect(page.locator(".flyout button:disabled")).toHaveCount(0);
     await page.keyboard.press("Escape");
   });
 

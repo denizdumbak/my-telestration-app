@@ -57,7 +57,7 @@ export function startEngine(opts: { rec?: Rec } = {}) {
       const nx = engine.list.find((x) => !engine.done.has(x.id));
       if (nx && video.currentTime >= nx.t - TOL) { video.pause(); engine.frozen = { stop: nx, start: now }; drawStopFrame(nx, 0); }
       else {
-        if (!(rvfc && S.rangeObjs.length) || newFrame) { drawPlayFrame(newFrame ? frameT : video.currentTime); newFrame = false; }
+        if (!(rvfc && S.rangeObjs.length) || newFrame) { const t0 = performance.now(); drawPlayFrame(newFrame ? frameT : video.currentTime); const dt = (window as unknown as { __dt?: number[] }).__dt; if (dt) dt.push(performance.now() - t0); newFrame = false; }   // __dt: ölçüm kancası (testler)
         if (video.ended || (video.paused && video.currentTime >= video.duration - 0.05)) { finishEngine(); return; }
       }
     }

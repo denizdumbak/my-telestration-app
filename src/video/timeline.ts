@@ -17,7 +17,7 @@ import { col } from "../core/color";
 import { $ } from "../ui/dom";
 import { fmtT, video } from "./element";
 import { startEngine, stopEngine } from "./engine";
-import { addStop, enterStop, exitStop, stepFrame } from "./stops";
+import { addStop, enterStop, exitStop, seekUser, stepFrame } from "./stops";
 import { seekTo } from "./element";
 import { exportVideo, cancelExport } from "./export-webcodecs";
 import type { Obj, Stop } from "../core/types";
@@ -78,6 +78,15 @@ function buildMarkers() {
     b.title = `Durak ${fmtT(s.t)} · ${s.hold} sn · ${s.objects.length} çizim`; b.setAttribute("aria-label", b.title);
     b.addEventListener("pointerdown", (e) => e.stopPropagation());
     b.addEventListener("click", (e) => { e.stopPropagation(); enterStop(s); });
+    box.append(b);
+  });
+  // saha kalibrasyonu anahtar kareleri (turuncu küçük elmaslar): tıklayınca o kareye gider
+  (S.calib ? S.calib.keys : []).forEach((k) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "mk cal";
+    b.style.left = (d ? (k.t / d) * 100 : 0) + "%";
+    b.title = `Saha kalibrasyonu ${fmtT(k.t)} · ${k.pts.length} nokta · RMS ${k.rmse.toFixed(2)} px`; b.setAttribute("aria-label", b.title);
+    b.addEventListener("pointerdown", (e) => e.stopPropagation());
+    b.addEventListener("click", (e) => { e.stopPropagation(); void seekUser(k.t); });
     box.append(b);
   });
 }
@@ -190,7 +199,7 @@ function buildRows() {
   host.append(frag);
   if (rows.length > MAX_ROWS) { const e = document.createElement("div"); e.className = "tl-empty"; e.textContent = `… ve ${rows.length - MAX_ROWS} çizim daha (Katmanlar sekmesinde)`; host.append(e); }
 }
-const scheduleRows = () => { if (rowsPending) return; rowsPending = true; requestAnimationFrame(() => { if (rowsPending) buildRows(); }); };
+const scheduleRows = () => { if (rowsPending) return; rowsPending = true; requestAnimationFrame(() => { if (rowsPending) { buildMarkers(); buildRows(); } }); };
 
 const VIDEO_CTRL = ["vPrev", "vPlay", "vNext", "vAddStop", "vExport", "vLoop"];
 function syncVideoState() {

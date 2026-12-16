@@ -1,6 +1,6 @@
 export type Pt = [number, number];
-export type ObjType = "ring" | "area" | "arrow" | "link" | "label" | "text" | "shape" | "pen" | "spot";
-export type ToolId = "select" | "ring" | "area" | "arrow" | "link" | "label" | "text" | "shape" | "pen" | "vision" | "spot";
+export type ObjType = "ring" | "area" | "arrow" | "link" | "label" | "text" | "shape" | "pen" | "spot" | "dist" | "angle" | "lens" | "grid";
+export type ToolId = "select" | "ring" | "area" | "arrow" | "link" | "label" | "text" | "shape" | "pen" | "vision" | "spot" | "dist" | "angle" | "marea" | "lens" | "calib";
 
 /** Çizim nesnesi. Türe göre değişen alanlar (x/y, pts, p1/p2, a/b/c ...) için gevşek tip; sahneyi JSON olarak saklıyoruz. */
 export interface Obj {

@@ -248,3 +248,19 @@ body.focus .timeline .needs-video { opacity: 1; }
 .kindbox .times { display: flex; gap: 8px; margin-bottom: 8px; }
 .kindbox .times label { flex: 1; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
 .kindbox .times input { width: 100%; }
+
+/* ---- Faz 2: saha kalibrasyonu ve ölçüm ---- */
+.calmap { width: 100%; height: auto; border-radius: 6px; display: block; margin: 6px 0 8px; }
+.calmap circle:focus-visible { outline: 2px solid #fff; }
+.calhint { margin: 2px 0 8px; font-size: 12.5px; color: var(--muted); }
+.calhint.on { color: #FFD400; font-weight: 600; }
+.calstat { margin: 6px 0; padding: 6px 9px; border-radius: 6px; font-size: 12.5px; line-height: 1.45; background: rgba(255,176,32,.12); color: #FFB020; border: 1px solid rgba(255,176,32,.35); }
+.calstat.ok { background: rgba(46,196,198,.1); color: #7fe0e2; border-color: rgba(46,196,198,.35); }
+.calpts, .calkeys { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 190px; overflow: auto; }
+.calpts li, .calkeys li { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 5px; background: rgba(255,255,255,.04); font-size: 12.5px; }
+.calkeys li.on { outline: 1px solid var(--accent); }
+.calpts .nm, .calkeys .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calpts .er, .calkeys .er { font: 600 11.5px var(--font-mono); color: var(--muted); }
+.calpts button, .calkeys button { padding: 1px 7px; font-size: 12px; }
+h2.sub { margin-top: 14px; }
+#vTrack .mk.cal { background: #FFB020; width: 9px; height: 9px; margin: 0 0 0 -4.5px; top: auto; bottom: 2px; border: 1px solid #1a1a1a; border-radius: 2px; }

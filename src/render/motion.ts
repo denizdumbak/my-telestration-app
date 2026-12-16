@@ -2,14 +2,16 @@ import { S } from "../core/state";
 import { U } from "../core/units";
 import { MDUR } from "../core/constants";
 import { col, rgba } from "../core/color";
-import { arrowCtrl, dist, lerpP, qpt, ringR, spotGeom, visionGeom } from "../core/geometry";
+import { arrowCtrl, dist, lerpP, qpt, ringPts, ringR, shapePoly, spotGeom, visionGeom } from "../core/geometry";
+import { setCalTime } from "../core/calib";
+import { gridBounds } from "./measure";
 import { byId, endPt, isGround, isVisibleNow, labelPos, ringOp, ringSw } from "../core/model";
 import { applyKeyframes } from "../core/track";
 import { rangeProgress, visibleRange } from "../core/range";
 import { getFrameMask } from "./frame-mask";
 import { video } from "../video/element";
 import type { Obj, Pt } from "../core/types";
-import { DRAW, drawSpot, fontStr, G, hatchPattern, scanWave } from "./draw";
+import { DRAW, drawSpot, fontStr, G, hatchPattern, ringPath, scanWave } from "./draw";
 import { easeInOut, easeOut, phase } from "./easing";
 
 // ---- motion graphics: video duraklarındaki girişler ----
@@ -24,22 +26,24 @@ function ripple(g: G, x: number, y: number, rx: number, ry: number, r: number, c
 /** Halka: kenarı saat yönünde kendini çizer, dolgu yavaşça gelir, oturunca dışa doğru dalga yayar. */
 function ringMotion(g: G, o: Obj, p: number) {
   const [rx0, ry0] = ringR(o), u = U(), c = col(o.color), op = ringOp(o), sw = ringSw(o) * u;
-  const sc = 0.82 + 0.18 * easeOut(phase(p, 0, 0.6)), rx = rx0 * sc, ry = ry0 * sc;
+  const sc = 0.82 + 0.18 * easeOut(phase(p, 0, 0.6));
   const sweep = easeInOut(phase(p, 0, 0.6)), fa = easeOut(phase(p, 0.3, 0.85));
   const inner = o.style === "ikiton" ? 0.84 : 1;
   g.save();
   if (fa > 0) {
-    g.beginPath(); g.ellipse(o.x, o.y, rx * inner, ry * inner, 0, 0, Math.PI * 2);
+    ringPath(g, o, sc * inner, rx0, ry0);
     g.fillStyle = o.style === "koyu" ? `rgba(20,20,20,${op * fa})` : o.style === "ikiton" ? `rgba(255,255,255,${op * fa})` : rgba(o.color, op * fa);
     g.fill();
   }
   if (sw > 0 && sweep > 0) {
-    const a0 = -Math.PI / 2;
-    g.beginPath(); g.ellipse(o.x, o.y, rx, ry, 0, a0, a0 + Math.PI * 2 * sweep);
+    const a0 = -Math.PI / 2, pts = ringPts(o, sc, a0, Math.PI * 2 * sweep);
+    g.beginPath();
+    if (pts) { g.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) g.lineTo(...pts[i]); }
+    else g.ellipse(o.x, o.y, rx0 * sc, ry0 * sc, 0, a0, a0 + Math.PI * 2 * sweep);
     g.strokeStyle = c; g.lineWidth = sw; g.lineCap = "round"; g.stroke();
   }
   if (o.style === "ikiton" && fa > 0) {
-    g.globalAlpha *= fa; g.beginPath(); g.ellipse(o.x, o.y, rx * 0.84, ry * 0.84, 0, 0, Math.PI * 2);
+    g.globalAlpha *= fa; ringPath(g, o, sc * 0.84, rx0, ry0);
     g.strokeStyle = "#fff"; g.lineWidth = Math.max(1, sw * 0.33); g.stroke();
   }
   g.restore();
@@ -130,7 +134,7 @@ export function drawObj(g: G, o: Obj, p: number, live: boolean) {
       if (o.kind === "vision") {   // oyuncudan baktığı yere doğru uzar, ucu genişleyerek açılır
         const e = easeInOut(phase(p, 0, 0.8)), wk = 0.35 + 0.65 * easeOut(phase(p, 0.2, 1));
         g.globalAlpha *= Math.min(1, p * 2.5);
-        DRAW.shape(g, { ...o, _live: true, p2: lerpP(o.p1, o.p2, Math.max(0.04, e)), bw: (o.bw != null ? o.bw : 34) * wk });
+        DRAW.shape(g, { ...o, _live: true, p2: lerpP(o.p1, o.p2, Math.max(0.04, e)), bw: (o.bw != null ? o.bw : 34) * wk, ...(o.bwm != null ? { bwm: o.bwm * wk } : {}) });
       } else {
         const e = easeOut(p), k = 0.8 + 0.2 * e, cx = (o.p1[0] + o.p2[0]) / 2, cy = (o.p1[1] + o.p2[1]) / 2, sp = (q: Pt): Pt => [cx + (q[0] - cx) * k, cy + (q[1] - cy) * k];
         g.globalAlpha *= e; DRAW.shape(g, { ...o, p1: sp(o.p1), p2: sp(o.p2) });
@@ -142,7 +146,13 @@ export function drawObj(g: G, o: Obj, p: number, live: boolean) {
   g.restore();
 }
 
-const layer = document.createElement("canvas"), lctx = layer.getContext("2d")!;
+/** Maskeli zemin katmanları için küçük çalışma tuvalleri (küme başına bir tane); büyüdükçe 64'ün katlarına genişler, küçülünce yeniden ayrılmaz. */
+const pool: { cv: HTMLCanvasElement; g: CanvasRenderingContext2D }[] = [];
+function scratch(i: number, w: number, h: number) {
+  let e = pool[i]; if (!e) { const cv = document.createElement("canvas"); e = pool[i] = { cv, g: cv.getContext("2d")! }; }
+  if (e.cv.width < w || e.cv.height < h) { e.cv.width = Math.max(e.cv.width, Math.ceil(w / 64) * 64); e.cv.height = Math.max(e.cv.height, Math.ceil(h / 64) * 64); }
+  return e;
+}
 export interface SceneOpt {
   prog?: Map<number, number>; alpha?: number;
   /** Çizilecek liste; verilmezse S.objects içinde şu an görünenler. */
@@ -154,14 +164,15 @@ export interface SceneOpt {
 function groundBounds(list: Obj[]): [number, number, number, number] | null {
   const u = U(), W = S.cv.width, H = S.cv.height;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  const add = (x: number, y: number, r: number) => { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); };
+  const add = (x: number, y: number, r: number, ry = r) => { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - ry); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + ry); };
   for (const o of list) {
     const pad = 14 * u;
-    if (o.type === "ring") { const [rx] = ringR(o); add(o.x, o.y, rx * 1.8 + ringSw(o) * u + pad); }
+    if (o.type === "ring") { const [rx, ry] = ringR(o); add(o.x, o.y, rx * 1.8 + ringSw(o) * u + pad, ry * 1.8 + ringSw(o) * u + pad); }   // elips: dalga (×1,7) yatayda da dikeyde de kendi yarıçapıyla sınırlı
     else if (o.type === "area") { const w = (o.ew || 0) * u + pad; (o.pts as Pt[]).forEach((p) => add(p[0], p[1], w)); }
     else if (o.type === "link") { const a = endPt(o.from), b = endPt(o.to); if (!a || !b) continue; add(a[0], a[1], pad + o.w * u); add(b[0], b[1], pad + o.w * u); }
     else if (o.type === "shape" && o.kind === "vision") visionGeom(o).poly.forEach((p) => add(p[0], p[1], pad + 8 * u));
-    else if (o.type === "shape") { const w = (o.sw || 0) * u + pad; add(o.p1[0], o.p1[1], w); add(o.p2[0], o.p2[1], w); }
+    else if (o.type === "shape") { const w = (o.sw || 0) * u + pad, sp = shapePoly(o); (sp || [o.p1, o.p2]).forEach((q) => add(q[0], q[1], w)); }
+    else if (o.type === "grid") { const b = gridBounds(); if (!b) return null; add(b[0], b[1], pad); add(b[2], b[3], pad); }
     else if (o.type === "pen") (o.pts as Pt[]).forEach((p) => add(p[0], p[1], pad + o.w * u));
     else return null;
   }
@@ -177,26 +188,54 @@ export function drawScene(g: G, withImage: boolean, opt: SceneOpt = {}) {
   const alpha = opt.alpha != null ? opt.alpha : 1;
   if (alpha <= 0) return;
   const all = opt.objects || S.objects.filter(isVisibleNow);
-  const ground = all.filter(isGround), top = all.filter((o) => !isGround(o));
+  const ground = all.filter(isGround), topAll = all.filter((o) => !isGround(o)), top = [...topAll.filter((o) => o.type !== "lens"), ...topAll.filter((o) => o.type === "lens")];   // büyüteç her şeyin üstünde (altındaki çizimleri de büyütür)
   let mask: HTMLCanvasElement | null = null;
   if (S.keyOn && ground.length) {
     if (opt.mask !== undefined) mask = opt.mask;
     else if (S.maskCanvas) mask = S.maskCanvas;
     else if (S.videoMode && !S.activeStop) mask = getFrameMask("p" + video.currentTime.toFixed(3));
   }
-  if (mask) {
-    if (layer.width !== S.cv.width || layer.height !== S.cv.height) { layer.width = S.cv.width; layer.height = S.cv.height; }
-    // Yalnızca yer çizimlerinin kapladığı dikdörtgen temizlenir, maskelenir ve birleştirilir (1080p'de tam kare işlemlerinden çok ucuz)
-    const [bx, by, bw, bh] = groundBounds(ground) || [0, 0, layer.width, layer.height];
-    lctx.globalCompositeOperation = "source-over"; lctx.clearRect(bx, by, bw, bh);
-    ground.forEach((o) => drawObj(lctx, o, pv(o), live));
-    lctx.save(); lctx.beginPath(); lctx.rect(bx, by, bw, bh); lctx.clip();
-    lctx.globalCompositeOperation = "destination-in";
-    const mx = mask.width / layer.width, my = mask.height / layer.height;
-    lctx.drawImage(mask, bx * mx, by * my, bw * mx, bh * my, bx, by, bw, bh);
-    lctx.restore();
-    g.save(); g.globalAlpha = alpha; g.drawImage(layer, bx, by, bw, bh, bx, by, bw, bh); g.restore();
-  } else { g.save(); g.globalAlpha = alpha; ground.forEach((o) => drawObj(g, o, pv(o), live)); g.restore(); }
+  // Yerdekiler çim maskesiyle kesilir. grid: yarı çözünürlükte (ince çizgiler maskeleme sonrası bile okunur), diğerleri tam çözünürlükte.
+  /** Zemin çizimlerini birbirine değen gruplara ayırır: birbirinden uzak halkalar için tek büyük dikdörtgen yerine her biri kendi küçük dikdörtgeninde maskelenir. Grup içi sıra korunur. */
+  const clusters = (list: Obj[]): { objs: Obj[]; b: [number, number, number, number] }[] => {
+    const full: [number, number, number, number] = [0, 0, S.cv.width, S.cv.height];
+    const gs = list.map((o) => { const r = groundBounds([o]) || full; return { objs: [o], b: [r[0], r[1], r[0] + r[2], r[1] + r[3]] as [number, number, number, number], order: S.objects.indexOf(o) }; });
+    const hit = (p: number[], q: number[]) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+    for (let merged = true; merged && gs.length > 1;) {
+      merged = false;
+      for (let i = 0; i < gs.length && !merged; i++) for (let j = i + 1; j < gs.length; j++) {
+        if (hit(gs[i].b, gs[j].b)) { const A = gs[i], B = gs[j]; A.objs = [...A.objs, ...B.objs].sort((x, y) => list.indexOf(x) - list.indexOf(y)); A.b = [Math.min(A.b[0], B.b[0]), Math.min(A.b[1], B.b[1]), Math.max(A.b[2], B.b[2]), Math.max(A.b[3], B.b[3])]; gs.splice(j, 1); merged = true; break; }
+      }
+    }
+    return gs.map((g_) => ({ objs: g_.objs, b: [g_.b[0], g_.b[1], g_.b[2] - g_.b[0], g_.b[3] - g_.b[1]] as [number, number, number, number] }));
+  };
+  const masked = (list: Obj[], half: boolean) => {
+    if (!list.length) return;
+    const sc = half ? 0.5 : 1;
+    for (const [i, cl] of clusters(list).entries()) {
+      // Her küme kendi küçük tuvalinde çizilir, maskelenir ve ana tuvale kopyalanır: canvas→canvas kopyası kaynağın tamamını anlık görüntüye alır,
+      // bu yüzden tam kare boyutlu bir katman kullanmak her kopyada ~3 ms (1080p, yazılım çizimi) demekti.
+      const ox = Math.max(0, Math.floor(cl.b[0])), oy = Math.max(0, Math.floor(cl.b[1]));
+      const bw = Math.min(S.cv.width - ox, Math.ceil(cl.b[0] + cl.b[2]) - ox), bh = Math.min(S.cv.height - oy, Math.ceil(cl.b[1] + cl.b[3]) - oy);
+      if (bw <= 0 || bh <= 0) continue;
+      const sw = Math.max(1, Math.ceil(bw * sc)), sh = Math.max(1, Math.ceil(bh * sc));
+      const sl = scratch(i + (half ? 8 : 0), sw, sh), c = sl.g;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.clearRect(0, 0, sw, sh);
+      c.setTransform(sc, 0, 0, sc, -ox * sc, -oy * sc);
+      cl.objs.forEach((o) => drawObj(c, o, pv(o), live));
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalCompositeOperation = "destination-in";
+      const mx = mask!.width / S.cv.width, my = mask!.height / S.cv.height;
+      c.drawImage(mask!, ox * mx, oy * my, bw * mx, bh * my, 0, 0, sw, sh);
+      c.globalCompositeOperation = "source-over";
+      g.save(); g.globalAlpha = alpha;
+      if (half) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "low"; }
+      g.drawImage(sl.cv, 0, 0, sw, sh, ox, oy, bw, bh);
+      g.restore();
+    }
+  };
+  if (mask) { masked(ground.filter((o) => o.type === "grid"), true); masked(ground.filter((o) => o.type !== "grid"), false); }
+  else { g.save(); g.globalAlpha = alpha; ground.forEach((o) => drawObj(g, o, pv(o), live)); g.restore(); }
   g.save(); g.globalAlpha = alpha; top.forEach((o) => drawObj(g, o, pv(o), live)); g.restore();
 }
 
@@ -204,6 +243,7 @@ export function drawScene(g: G, withImage: boolean, opt: SceneOpt = {}) {
  *  animate=false: yerleşmiş hâli (düzenleme); extraT: dondurulmuş karede girişin ilerlemesi için geçen süre (çıkış hesaplanmaz).
  *  maskKey: kare maskesi önbellek anahtarı; mask verilirse (durak karesi) o kullanılır. */
 export function drawRangeLayer(g: G, t: number, opt: { animate: boolean; maskKey?: string; mask?: HTMLCanvasElement | null; frozenEl?: number }) {
+  setCalTime(t);                      // kalibrasyon bu karenin zamanındaki homografiyle çalışır
   if (!S.rangeObjs.length) return false;
   applyKeyframes(S.rangeObjs, t);
   const objs = visibleRange(S.rangeObjs, t); if (!objs.length) return false;

@@ -10,6 +10,7 @@ import { $, el, field } from "../ui/dom";
 import { placeAll, setDock } from "../ui/docks";
 import { syncTeams } from "../ui/panel";
 import { toast } from "../ui/toast";
+import { clearCalib, loadCalib } from "../core/calib";
 import { markDirty, updateProjName } from "../export/project-io";
 import { captureFrame, fmtT, seekTo, video } from "./element";
 import { previewStop, stopEngine } from "./engine";
@@ -49,14 +50,15 @@ export function loadVideo(f: VideoSource) {
     if (!S.pendingVideoProject) { S.projHandle = null; S.projFile = ""; S.dirty = false; updateProjName(); }
     await seekTo(0); resetTimelineZoom();
     let restored = false;
-    if (S.pendingVideoProject) { const d = S.pendingVideoProject as ProjectFile; S.pendingVideoProject = null; await restoreStops(d); restored = true; }
+    clearCalib();
+    if (S.pendingVideoProject) { const d = S.pendingVideoProject as ProjectFile; S.pendingVideoProject = null; await restoreStops(d); loadCalib(d.calib); restored = true; }
     setTool(S.tool); renderAll(); updateTimeline(); buildStopBox(); placeAll();
     toast(restored ? `Proje duraklarıyla açıldı (${S.stops.length} durak)` : "Video yüklendi. Çizmek istediğin karede dur ve çizmeye başla");
   };
   video.onerror = () => toast("Video açılamadı. MP4 ya da WebM dosyası dene");
 }
 export function leaveVideoMode() {
-  stopEngine(); exitStop(); S.videoMode = false; S.stops = []; S.activeStop = null; S.rangeObjs = []; setObjects([]); video.pause();
+  stopEngine(); exitStop(); S.videoMode = false; S.stops = []; S.activeStop = null; S.rangeObjs = []; setObjects([]); video.pause(); clearCalib();
   document.body.classList.remove("vmode"); $("dockBottom").hidden = true; buildStopBox(); updateTimeline();
 }
 export async function restoreStops(d: ProjectFile) {

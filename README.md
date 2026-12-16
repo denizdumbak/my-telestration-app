@@ -92,7 +92,7 @@ Dosya açma/kaydetme, indirme/dışa aktarma, tercih saklama, "açılışta dosy
 - Nesne tipi (`Obj`) gevşek tiplidir (türe göre değişen alanlar); sıkı birleşik tipler sonraki işlerden biri.
 - MP4 dışa aktarma Chromium tabanlı tarayıcı ister; WebCodecs yoksa gerçek zamanlı kayda (MediaRecorder) düşer. Google Fonts çevrimiçi yüklenir; çevrimdışıyken yedek yazı tipleri kullanılır.
 
-## Masaüstü uygulaması (Electron, v2.3.0)
+## Masaüstü uygulaması (Electron, v2.4.0)
 
 Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana süreç, preload, menü, ayarlar, güncelleyici).
 
@@ -103,3 +103,9 @@ Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana sür
 - Güvenlik: contextIsolation, sandbox, nodeIntegration kapalı; yalnızca `tac://app` paket dosyaları yüklenir (CSP), tüm dış ağ istekleri engellenir, IPC gönderen sayfayı doğrular.
 - Proje uzantısı `.tac` (içerik JSON, şema aynı). Eski `.json` dosyaları "Proje aç" ve sürükle-bırakla açılır.
 - Otomatik güncelleme: `electron-updater` kurulu, varsayılan KAPALI. Açmak için userData/settings.json içinde `"autoUpdate": true` ve GitHub Releases yayını gerekir.
+
+## Saha kalibrasyonu ve ölçüm (v2.4.0)
+- C aracı: şablondan (FIFA 105x68, boyut ayarlanır) en az 4 bilinen nokta işaretlenir; normalize DLT homografi, yeniden izdüşüm hatası (px ve cm) gösterilir. Kamera hareket ederse farklı zamanlarda yeni anahtar eklenir, aradaki karelerde homografi köşe tabanlı enterpole edilir.
+- Kalibrasyon varsa halka/spot/görüş/şekil/alan metre cinsinden saha düzleminde çizilir; yoksa eski davranış.
+- Ölçüm grubu: Mesafe (D), Açı (W), Alan (Y), Büyüteç (Z), Saha ızgarası (Q: 18 bölge, 5 koridor, üçte bir).
+- Proje şeması v5 (`calib`); v4 dosyaları açılır.

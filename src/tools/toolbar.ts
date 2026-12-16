@@ -1,10 +1,11 @@
 import { S } from "../core/state";
 import { HINTS, ICONS, TOOLS, TOOL_GROUPS } from "../core/constants";
 import { $ } from "../ui/dom";
-import { finishArea } from "../core/model";
+import { finishArea, isAreaTool } from "../core/model";
+import { addGrid, cancelAngle } from "./measure-tools";
+import { showTab } from "../ui/layout";
 import { renderAll } from "../render/overlay";
 import { closeMenu, openMenu, type MenuItem } from "../ui/menu";
-import { toast } from "../ui/toast";
 import type { ToolId } from "../core/types";
 
 export function hintText(t: string) {
@@ -30,22 +31,23 @@ export function buildTools() {
 }
 
 function groupItems(g: (typeof TOOL_GROUPS)[number]): MenuItem[] {
-  if (g.soon) return g.soon.map(([label, hint]) => ({ label, hint, disabled: true, icon: ICONS[g.id] }));
-  return g.tools.map((id) => { const [, name, key] = toolInfo(id); return { label: name, key, icon: ICONS[id], checked: S.tool === id, act: () => setTool(id) }; });
+  const items: MenuItem[] = g.tools.map((id) => { const [, name, key] = toolInfo(id); return { label: name, key, icon: ICONS[id], checked: S.tool === id, act: () => setTool(id) }; });
+  if (g.actions) { items.push({ sep: true }); g.actions.forEach((a) => items.push({ label: a.label, key: a.key, icon: ICONS[a.icon], act: () => addGrid() })); }
+  return items;
 }
 
 function buildGroups() {
   const bar = $("toolbar"); bar.textContent = "";
   TOOL_GROUPS.forEach((g, gi) => {
     if (gi === 1 || g.id === "measure") { const gap = document.createElement("div"); gap.className = "gap"; bar.append(gap); }
-    const b = document.createElement("button"); b.type = "button"; b.className = "grp" + (g.soon ? " soon-grp" : ""); b.dataset.group = g.id;
-    b.setAttribute("aria-haspopup", g.tools.length > 1 || g.soon ? "menu" : "false"); b.setAttribute("aria-expanded", "false");
+    const b = document.createElement("button"); b.type = "button"; b.className = "grp"; b.dataset.group = g.id;
+    b.setAttribute("aria-haspopup", g.tools.length > 1 || g.actions ? "menu" : "false"); b.setAttribute("aria-expanded", "false");
     if (g.tools.length) lastInGroup[g.id] = g.tools[0];
-    const multi = g.tools.length > 1 || !!g.soon;
+    const multi = g.tools.length > 1 || !!g.actions;
     const paint = () => {
       const t = lastInGroup[g.id];
       if (t) { const [, name, key] = toolInfo(t); b.innerHTML = `${svg(t)}<span class="k">${key}</span>${multi ? '<span class="more"></span>' : ""}`; b.title = `${g.name}: ${name} (${key})${multi ? " · basılı tut ya da sağ tıkla: diğer araçlar" : ""}`; b.setAttribute("aria-label", `${g.name}: ${name}`); }
-      else { b.innerHTML = `${svg(g.id)}<span class="more"></span>`; b.title = `${g.name} (Faz 2'de gelecek)`; b.setAttribute("aria-label", `${g.name} (yakında)`); }
+      else { b.innerHTML = `${svg(g.id)}<span class="more"></span>`; b.title = g.name; b.setAttribute("aria-label", g.name); }
     };
     paint(); b.dataset.paint = "1"; (b as unknown as { _paint: () => void })._paint = paint;
     const openGroup = (viaPointer: boolean) => { if (!multi) return; openMenu(b, groupItems(g), { side: "right", title: g.name, role: viaPointer ? "pointer" : undefined }); };
@@ -61,7 +63,6 @@ function buildGroups() {
     b.addEventListener("keydown", (e) => { if (multi && (e.key === "ArrowRight" || (e.key === "F10" && e.shiftKey))) { e.preventDefault(); openGroup(false); } });
     b.addEventListener("click", () => {
       if (held) { held = false; return; }       // basılı tutup menü açıldıysa tıklama sayılmaz
-      if (g.soon) { toast(`${g.name} araçları Faz 2'de gelecek: mesafe, açı, saha kalibrasyonu, büyüteç`); openGroup(false); return; }
       closeMenu(); setTool(lastInGroup[g.id]);
     });
     bar.append(b);
@@ -78,8 +79,10 @@ function syncGroups() {
 }
 
 export function setTool(t: ToolId) {
-  if (S.tool === "area" && t !== "area") finishArea();
+  if (isAreaTool() && t !== S.tool) finishArea();
+  cancelAngle();
   S.linkStart = null; S.tool = t;
+  if (t === "calib") showTab("props");
   document.querySelectorAll<HTMLElement>("#tools button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tool === t ? "true" : "false"));
   syncGroups();
   S.cv.style.cursor = t === "select" ? "default" : "crosshair";

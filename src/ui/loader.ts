@@ -9,6 +9,7 @@ import { toast } from "./toast";
 import { leaveVideoMode, loadVideo } from "../video/stops";
 import { openProject, resetProjectState } from "../export/project-io";
 import { platform, type ExternalItem } from "../platform";
+import { clearCalib } from "../core/calib";
 
 /** Başlangıçta gösterilen örnek saha çizimi. */
 export function sampleImage(): HTMLCanvasElement {
@@ -27,7 +28,7 @@ export function sampleImage(): HTMLCanvasElement {
   return c;
 }
 export function setImage(source: CanvasImageSource, dataUrl: string | null, sample: boolean) {
-  S.img = source; S.imgData = dataUrl; S.isSample = sample;
+  S.img = source; S.imgData = dataUrl; S.isSample = sample; clearCalib();   // yeni görüntüde eski kalibrasyon geçersiz
   const s = source as HTMLImageElement & HTMLCanvasElement;
   S.cv.width = s.naturalWidth || s.width; S.cv.height = s.naturalHeight || s.height;
   setUnitFromWidth(S.cv.width);

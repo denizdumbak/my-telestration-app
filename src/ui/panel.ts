@@ -15,6 +15,10 @@ import { curTime, fmtT, video } from "../video/element";
 import { toRange, toStop } from "../video/kinds";
 import { insertKeyNow } from "../tools/track-edit";
 import { markDirty } from "../export/project-io";
+import { buildCalibPanel } from "./calib-panel";
+import { pmOn, RING_RM } from "../core/geometry";
+import { measureAngle, measureArea, measureDist, fmtNum } from "../render/measure";
+import { hasCal } from "../core/calib";
 
 // ================= panel =================
 let propSnapTaken = false;
@@ -129,6 +133,7 @@ function kindBox(list: Obj[]): HTMLElement | null {
 
 export function buildProps() {
   const box = $("props"); box.textContent = "";
+  if (S.tool === "calib") { buildCalibPanel(box); return; }
   const list = selected(), ts = targets(), t = ts[0] as Obj | undefined;
   const multi = list.length > 1;
   const type = list.length ? list[0].type : (S.tool === "vision" ? "shape" : S.tool);
@@ -145,7 +150,9 @@ export function buildProps() {
     if (type === "ring") {
       F.push(field("Stil", seg(t, "style", [["beyaz", "Beyaz"], ["dolgulu", "Dolgulu"], ["koyu", "Koyu"], ["ikiton", "İki ton"]])));
       F.push(field("Renk", swatches(t, "color")));
-      let [r, out] = range(t, "size", 10, 70, 1, px); F.push(field("Boyut", r, out));
+      let r: HTMLInputElement, out: HTMLOutputElement;
+      if (pmOn(t as Obj)) { [r, out] = range(t, "rm", 0.5, 6, 0.1, (v) => fmtNum(v, 1) + " m", RING_RM); F.push(field("Yarıçap (metre)", r, out)); }
+      else { [r, out] = range(t, "size", 10, 70, 1, px); F.push(field("Boyut", r, out)); }
       [r, out] = range(t, "op", 0, 1, 0.05, pct, ringOp(t)); F.push(field("Dolgu opaklığı", r, out));
       [r, out] = range(t, "sw", 0, 12, 0.5, px, ringSw(t)); F.push(field("Kenar kalınlığı", r, out));
     } else if (type === "area") {
@@ -158,6 +165,14 @@ export function buildProps() {
       F.push(toggle(t, "edge", "Kenar çizgisi"));
       if (t.edge) { const [r2, o2] = range(t, "ew", 1, 10, 0.5, px); F.push(field("Kenar kalınlığı", r2, o2)); F.push(field("Kenar rengi", swatches(t, "edgeColor"))); }
       if (!multi && list.length) F.push(el("p", { class: "muted", text: `${t.pts.length} köşe · + noktalarıyla köşe ekle, çift tıklayarak sil` }));
+      F.push(toggle(t, "meas", "Alanı göster (m²)", false));
+      if (t.meas) {
+        if (!multi && list.length) { const m = measureArea(t as Obj); F.push(el("p", { id: "measInfo", class: m.calibrated ? "calstat ok" : "calstat", text: m.calibrated ? `Alan: ${m.text}` : "Kalibrasyon yok: alan piksel² olarak gösteriliyor. Saha kalibrasyonu yap." })); }
+        const ti = el("input", { type: "text", id: "mlabel", maxlength: "40", placeholder: "İsteğe bağlı etiket", "aria-label": "Alan etiketi" }); ti.value = (t.mlabel as string) || "";
+        ti.addEventListener("input", (e) => setProp("mlabel", (e.target as HTMLInputElement).value, true)); ti.addEventListener("change", () => { resetPropSnap(); buildLayers(); });
+        F.push(field("Etiket", ti));
+        const [rs, os] = range(t, "msize", 10, 40, 1, px, 18); F.push(field("Yazı boyutu", rs, os));
+      }
     } else if (type === "arrow") {
       F.push(field("Renk", swatches(t, "color")));
       const [r, out] = range(t, "w", 1, 10, 0.5, px); F.push(field("Kalınlık", r, out));
@@ -187,7 +202,8 @@ export function buildProps() {
       if (!(S.tool === "vision" && !list.length)) F.push(field("Tür", seg(t, "kind", [["rect", "Dikdörtgen"], ["ellipse", "Elips"], ["vision", "Görüş"]])));
       if (t.kind === "vision") {
         F.push(field("Biçim", seg(t, "form", [["silindir", "Silindir"], ["koni", "Koni"]])));
-        const [rb, ob] = range(t, "bw", 6, 160, 1, px, 34); F.push(field("Genişlik", rb, ob));
+        if (pmOn(t as Obj)) { const [rb, ob] = range(t, "bwm", 1, 40, 0.5, (v) => fmtNum(v, 1) + " m", 8); F.push(field("Genişlik (metre)", rb, ob)); }
+        else { const [rb, ob] = range(t, "bw", 6, 160, 1, px, 34); F.push(field("Genişlik", rb, ob)); }
         F.push(toggle(t, "scan", "Tarama dalgaları", false));
       }
       F.push(field("Dolgu rengi", swatches(t, "color")));
@@ -196,14 +212,37 @@ export function buildProps() {
       if (t.stroke) { const [r2, o2] = range(t, "sw", 1, 10, 0.5, px); F.push(field("Kenar kalınlığı", r2, o2)); F.push(field("Kenar rengi", swatches(t, "strokeColor"))); }
     } else if (type === "spot") {
       F.push(field("Renk", swatches(t, "color")));
-      let [r, out] = range(t, "size", 10, 80, 1, px); F.push(field("Genişlik", r, out));
+      let r: HTMLInputElement, out: HTMLOutputElement;
+      if (pmOn(t as Obj)) { [r, out] = range(t, "rm", 0.4, 6, 0.1, (v) => fmtNum(v, 1) + " m", 1.2); F.push(field("Yarıçap (metre)", r, out)); }
+      else { [r, out] = range(t, "size", 10, 80, 1, px); F.push(field("Genişlik", r, out)); }
       [r, out] = range(t, "h", 40, 700, 5, px, 230); F.push(field("Yükseklik", r, out));
       [r, out] = range(t, "op", 0.05, 0.9, 0.05, pct, 0.35); F.push(field("Işık yoğunluğu", r, out));
     } else if (type === "pen") {
       F.push(field("Renk", swatches(t, "color")));
       const [r, out] = range(t, "w", 1, 12, 0.5, px); F.push(field("Kalınlık", r, out));
+    } else if (type === "dist" || type === "angle") {
+      if (!multi && list.length) { const m = type === "dist" ? measureDist(t as Obj) : measureAngle(t as Obj); F.push(el("p", { id: "measInfo", class: m.calibrated ? "calstat ok" : "calstat", text: m.calibrated ? `${type === "dist" ? "Mesafe" : "Açı"}: ${m.text}` : `${m.text} · kalibrasyon yok, saha ölçüsü hesaplanamadı. Saha kalibrasyonu yap (C).` })); }
+      else if (!hasCal()) F.push(el("p", { class: "calstat", text: "Kalibrasyon yok: ölçümler piksel cinsinden gösterilir." }));
+      F.push(field("Renk", swatches(t, "color")));
+      let [r, out] = range(t, "w", 1, 8, 0.5, px); F.push(field("Kalınlık", r, out));
+      [r, out] = range(t, "size", 10, 40, 1, px, 17); F.push(field("Yazı boyutu", r, out));
+      if (type === "dist") F.push(field("Çizgi", seg(t, "dashed", [[false, "Düz"], [true, "Kesikli"]])));
+    } else if (type === "lens") {
+      const [r, out] = range(t, "zoom", 2, 4, 0.5, (v) => "×" + fmtNum(v, v % 1 ? 1 : 0), 2.5); F.push(field("Büyütme", r, out));
+      const [r2, o2] = range(t, "size", 25, 200, 1, px, 60); F.push(field("Daire boyutu", r2, o2));
+      F.push(field("Kenar rengi", swatches(t, "color")));
+      F.push(toggle(t, "badge", "Büyütme etiketi (×)", true));
+      F.push(el("p", { class: "muted", text: "Büyüteç altındaki görüntüyü ve çizimleri büyütür; videoda aralık çizimi olarak oynarken kalır, MP4 ve PNG çıktısında görünür." }));
+    } else if (type === "grid") {
+      F.push(toggle(t, "z18", "18 bölge (6×3)", true));
+      F.push(toggle(t, "ch5", "5 koridor (kanat, yarı alan, merkez)", false));
+      F.push(toggle(t, "th3", "Üçte bir bölümleri", false));
+      F.push(toggle(t, "labels", "Bölge adları", true));
+      const [r, out] = range(t, "op", 0.05, 0.8, 0.05, pct, 0.25); F.push(field("Opaklık", r, out));
+      F.push(field("Renk", swatches(t, "color")));
+      F.push(el("p", { class: hasCal() ? "calstat ok" : "calstat", text: hasCal() ? "Izgara kalibrasyonla saha düzlemine oturuyor." : "Kalibrasyon yok: ızgara görüntüye düz oturtuldu. Perspektif için Saha kalibrasyonu yap (C)." }));
     }
-    if (type !== "spot") F.push(toggle(t, "ground", "Yerde (oyuncuların altında)", GROUND_DEFAULT[type]));
+    if (type !== "spot" && type !== "dist" && type !== "angle" && type !== "lens") F.push(toggle(t, "ground", "Yerde (oyuncuların altında)", GROUND_DEFAULT[type]));
   }
   F.forEach((f) => box.append(f));
   if (list.length) {
@@ -217,9 +256,14 @@ export function buildProps() {
 }
 export function describe(o: Obj) {
   if (o.type === "label" || o.type === "text") return `${TYPE_NAMES[o.type]}: ${(o.text || "").split("\n")[0] || "boş"}`;
+  if (o.type === "area" && o.meas) return `Alan ölçümü · ${measureArea(o).text}`;
   if (o.type === "area") return `Alan · ${o.pts.length} köşe`;
   if (o.type === "ring") return `Halka · ${o.color === "@A" ? "Takım A" : o.color === "@B" ? "Takım B" : o.style}`;
   if (o.type === "spot") return "Spotlight";
+  if (o.type === "dist") return `Mesafe · ${measureDist(o).text}`;
+  if (o.type === "angle") return `Açı · ${measureAngle(o).text}`;
+  if (o.type === "lens") return `Büyüteç · ×${o.zoom || 2.5}`;
+  if (o.type === "grid") return `Saha ızgarası · ${[o.z18 && "18 bölge", o.ch5 && "5 koridor", o.th3 && "üçte bir"].filter(Boolean).join(", ") || "kapalı"}`;
   if (o.type === "shape" && o.kind === "vision") return `Görüş · ${o.form || "silindir"}`;
   return TYPE_NAMES[o.type];
 }

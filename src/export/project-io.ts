@@ -9,6 +9,7 @@ import { sampleImage, setImage } from "../ui/loader";
 import { buildStopBox, commitStop, exitStop, leaveVideoMode, restoreStops } from "../video/stops";
 import { stopEngine } from "../video/engine";
 import { video } from "../video/element";
+import { loadCalib, serializeCalib } from "../core/calib";
 import { updateTimeline } from "../video/timeline";
 
 export function updateProjName() {
@@ -22,10 +23,10 @@ export function projectData(): string {
   const W = S.cv.width, H = S.cv.height;
   if (S.videoMode) {
     commitStop();
-    return serializeVideoProject({ videoName: S.videoName, W, H, teams: S.teams, seq: S.seq, sens: S.sens, range: S.rangeObjs,
+    return serializeVideoProject({ videoName: S.videoName, W, H, teams: S.teams, seq: S.seq, sens: S.sens, range: S.rangeObjs, calib: serializeCalib(),
       stops: S.stops.map((s) => ({ t: s.t, hold: s.hold, anim: s.anim, objects: s.objects })) });
   }
-  return serializeImageProject({ W, H, image: S.isSample ? null : S.imgData, teams: S.teams, objects: S.objects, seq: S.seq, sens: S.sens });
+  return serializeImageProject({ W, H, image: S.isSample ? null : S.imgData, teams: S.teams, objects: S.objects, seq: S.seq, sens: S.sens, calib: serializeCalib() });
 }
 
 export async function saveProject(asNew: boolean) {
@@ -54,14 +55,14 @@ export function openProject(f: File, handle?: unknown) {
       if (d.mode === "video") {
         S.projHandle = handle || null; S.projFile = f.name; S.dirty = false; updateProjName();
         if (S.videoMode && video.duration && S.videoName === d.videoName) {
-          (async () => { stopEngine(); exitStop(); await restoreStops(d); renderAll(); updateTimeline(); buildStopBox(); toast("Proje açıldı: " + f.name); })();
+          (async () => { stopEngine(); exitStop(); await restoreStops(d); loadCalib(d.calib); renderAll(); updateTimeline(); buildStopBox(); toast("Proje açıldı: " + f.name); })();
         } else { S.pendingVideoProject = d; toast(`Projeyi açmak için "${d.videoName || "videoyu"}" yükle`); }
         return;
       }
       const apply = (source: CanvasImageSource, url: string | null, sample: boolean) => {
         if (S.videoMode) leaveVideoMode();
         setImage(source, url, sample);
-        setObjects(d.objects || []); S.teams = d.teams || S.teams;
+        setObjects(d.objects || []); S.teams = d.teams || S.teams; loadCalib(d.calib);
         S.seq = d.seq || S.objects.reduce((m, o) => Math.max(m, o.id + 1), 1);
         S.undoStack = []; S.redoStack = []; S.selIds = new Set();
         S.projHandle = handle || null; S.projFile = f.name; S.dirty = false; updateProjName(); syncTeams(); renderAll(); toast("Proje açıldı: " + f.name);

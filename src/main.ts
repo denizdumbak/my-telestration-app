@@ -29,6 +29,10 @@ import { setPlatform, platform } from "./platform";
 import { createWebPlatform } from "./platform/web";
 import { createElectronPlatform, getBridge } from "./platform/electron";
 import { duplicate } from "./core/model";
+import { drawPlayFrame } from "./video/engine";
+import { calAt, commitKey, toImage, toPitch } from "./core/calib";
+import { templatePoints } from "./core/pitch";
+import { measureAngle, measureArea, measureDist } from "./render/measure";
 
 function sampleScene() {
   const P = SAMPLE_PLAYERS;
@@ -97,6 +101,6 @@ function boot() {
     void document.fonts.ready.then(() => { render(); placeAll(); });
   }
   // test ve hata ayıklama için küçük, salt okunur bir tanılama kancası
-  (window as unknown as { __tac?: unknown }).__tac = { state: S, setObjects, markDirty, video, frameMaskStats };
+  (window as unknown as { __tac?: unknown }).__tac = { state: S, setObjects, markDirty, video, frameMaskStats, openProject, drawPlayFrame, geo: { ringR, calAt, commitKey, toImage, toPitch, templatePoints }, measure: { measureDist, measureAngle, measureArea } };
 }
 boot();

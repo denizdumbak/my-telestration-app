@@ -3,7 +3,7 @@ import type { Obj } from "../core/types";
 import { easeInOut } from "./easing";
 
 /** Girişin sırası: önce zemin (alan, şekil), sonra spotlight ve halkalar, görüş, bağlantılar, oklar, en son yazılar. */
-export const ORDER: Record<string, number> = { area: 0, shape: 1, spot: 2, ring: 3, link: 4, arrow: 5, pen: 6, label: 7, text: 8 };
+export const ORDER: Record<string, number> = { grid: -1, area: 0, shape: 1, spot: 2, ring: 3, link: 4, arrow: 5, pen: 6, dist: 6.2, angle: 6.4, label: 7, text: 8, lens: 9 };
 const ord = (o: Obj) => (o.type === "shape" && o.kind === "vision" ? 3.5 : ORDER[o.type]);
 
 /** Bir durağın t = el saniyesindeki öğe ilerlemeleri (p<=0: henüz yok, 0..1: giriş animasyonu, >=1: yerleşmiş) ve genel saydamlık. */
