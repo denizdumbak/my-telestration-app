@@ -73,7 +73,7 @@ Test videosu `scripts/make-fixture.sh` ile üretilir (ffmpeg gerekir); `tests/fi
 
 ## Yayın akışı (elle, ücretsiz; GitHub Actions gerekmez)
 
-Birincil yol budur. Actions kullanılmaz; her şey kendi bilgisayarında üretilir, yalnızca GitHub web arayüzüne yüklenir.
+Tek yol budur; her şey kendi bilgisayarında üretilir, yalnızca GitHub web arayüzüne yüklenir.
 
 ### 1. Web sürümü (GitHub Pages)
 Bir kez: depoda *Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, klasör `/docs` → Save*.
@@ -109,8 +109,8 @@ macOS dmg için macOS'ta `npm run dist:mac`, Linux AppImage için Linux'ta `npm 
 
 Otomatik güncelleme açıksa uygulama `latest.yml` dosyasını Release'te arar; bu dosya yoksa güncelleme bulunmaz.
 
-### Opsiyonel: GitHub Actions
-`.github/workflows/` içinde `ci.yml` (PR'larda typecheck + Vitest + Playwright), `pages.yml` ve `release.yml` (etiket atılınca tüm platformlar) hazırdır. Actions hesapta kullanılabiliyorsa ek kolaylıktır; yukarıdaki elle akışın yerine zorunlu değildir. `pages.yml` kullanılacaksa Pages kaynağı "GitHub Actions" seçilmelidir (elle akışta "Deploy from a branch" olmalı; ikisi birlikte kullanılmaz).
+### GitHub Actions kullanılmıyor
+Depoda otomatik workflow yoktur (hesapta Actions kapalı/ücretsiz akış tercih edildi); testler yerelde çalıştırılır: `npm run typecheck && npm test && npm run test:e2e`. İleride Actions açılırsa workflow'lar git geçmişinden (PR #1) geri alınabilir.
 
 Çalışma düzeni: main'e doğrudan itme yok; her değişiklik dal + PR ile gelir.
 
@@ -143,7 +143,7 @@ Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana sür
 
 - Geliştirme: `npm run electron` (derler ve açar) · Test: `npm run test:electron` (Playwright `_electron`, `xvfb-run` gerekebilir)
 - Paketlenmiş uygulamayı test: `TAC_ELECTRON_EXE=/yol/TaktikAlanCizici-*.AppImage npx playwright test -c playwright.electron.config.ts`
-- Paket: `npm run dist:linux | dist:win | dist:mac` (çıktı `release-desktop/`). dmg yalnızca macOS'ta, NSIS kurulumu yalnızca Windows'ta ya da wine ile derlenir; `.github/workflows/release.yml` üçünü de CI'da üretir.
+- Paket: `npm run dist:linux | dist:win | dist:mac` (çıktı `release-desktop/`). dmg yalnızca macOS'ta, NSIS kurulumu yalnızca Windows'ta ya da wine ile derlenir.
 - Wine olmayan ortamda Windows için: `npx electron-builder --win portable zip --x64 -c.win.signAndEditExecutable=false` (exe simgesi/sürüm bilgisi yazılmaz).
 - Güvenlik: contextIsolation, sandbox, nodeIntegration kapalı; yalnızca `tac://app` paket dosyaları yüklenir (CSP), tüm dış ağ istekleri engellenir, IPC gönderen sayfayı doğrular.
 - Proje uzantısı `.tac` (içerik JSON, şema aynı). Eski `.json` dosyaları "Proje aç" ve sürükle-bırakla açılır.
