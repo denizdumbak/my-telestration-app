@@ -2,7 +2,7 @@
 
 Maç görüntülerine ve videolarına telestrasyon (taktik çizim) yapmak için tarayıcıda çalışan bir araç. Oyuncu halkaları, köşe eklenebilen alanlar, kavisli oklar, halkalara bağlı çizgiler ve isim etiketleri çizip sonucu PNG ya da MP4 olarak indirir.
 
-**Uygulamayı aç:** https://KULLANICI.github.io/my-telestration-app/
+**Uygulamayı aç:** https://denizdumbak.github.io/my-telestration-app/
 
 ## Özellikler
 
@@ -66,8 +66,53 @@ npm run package      # release/: taktik_alan_cizici.html ve my-telestration-app.
 
 Test videosu `scripts/make-fixture.sh` ile üretilir (ffmpeg gerekir); `tests/fixtures/pitch.mp4` olarak depoda durur.
 
-### GitHub Pages
-Bu depoda `docs/` klasörü derlenmiş PWA'dır. Pages ayarı: *Deploy from a branch → main → /docs*. Yeni sürüm için `npm run package` çıktısındaki `docs/` klasörünü güncelle.
+### Kurulum (kullanıcı)
+- **Web / PWA:** https://denizdumbak.github.io/my-telestration-app/ adresini aç; Chrome'da adres çubuğundaki "Yükle" simgesiyle uygulama olarak kurulur.
+- **Masaüstü:** [Releases](https://github.com/denizdumbak/my-telestration-app/releases) sayfasından indir: Windows (`TaktikAlanCizici-X.Y.Z-win-x64.exe` NSIS kurulum ya da `...-portable-x64.exe`), macOS (`.dmg`, imzasız: ilk açılışta sağ tık → Aç), Linux (`.AppImage`, `chmod +x` ile çalıştır).
+- **Tek dosya HTML:** Releases'teki `taktik_alan_cizici.html` internetsiz tarayıcıda açılır.
+
+## Yayın akışı (elle, ücretsiz; GitHub Actions gerekmez)
+
+Birincil yol budur. Actions kullanılmaz; her şey kendi bilgisayarında üretilir, yalnızca GitHub web arayüzüne yüklenir.
+
+### 1. Web sürümü (GitHub Pages)
+Bir kez: depoda *Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, klasör `/docs` → Save*.
+Adres: https://denizdumbak.github.io/my-telestration-app/
+
+Her yeni sürümde:
+```bash
+npm ci
+npm run build:pages        # dist/ → docs/ (PWA, yollar göreli; alt dizinde çalışır)
+git add docs && git commit -m "Pages: vX.Y.Z" && git push   # PR ile main'e
+```
+
+### 2. Windows'ta kurulum dosyası üretme (NSIS + portable)
+Windows 10/11 makinesinde, Node.js **22 LTS** ve Git kurulu olmalı. NSIS kurulumunu yalnızca Windows'ta ya da wine ile üretilebilir.
+```powershell
+git clone https://github.com/denizdumbak/my-telestration-app.git
+cd my-telestration-app
+git checkout v2.6.0          # etiket varsa; yoksa main
+npm ci
+npm run dist:win
+```
+- Çıktı klasörü: `release-desktop\`
+- Üretilen dosyalar: `TaktikAlanCizici-X.Y.Z-win-x64.exe` (kurulum), `TaktikAlanCizici-X.Y.Z-portable-x64.exe` (kurulumsuz), `latest.yml` ve `.blockmap` (otomatik güncelleme için)
+- Olası hata: "Cannot create symbolic link / privilege" gelirse PowerShell'i **yönetici** olarak aç ya da *Ayarlar → Gizlilik ve güvenlik → Geliştiriciler → Geliştirici Modu*'nu aç, sonra komutu tekrarla. Windows SmartScreen imzasız exe için uyarı verir: *Ek bilgi → Yine de çalıştır*.
+
+macOS dmg için macOS'ta `npm run dist:mac`, Linux AppImage için Linux'ta `npm run dist:linux` (çıktı yine `release-desktop/`).
+
+### 3. GitHub Release'i web arayüzünden açma
+1. Etiketi oluştur: depo sayfasında *Releases → Draft a new release → Choose a tag → vX.Y.Z yaz → Create new tag on publish* (hedef: `main`).
+2. Başlık `vX.Y.Z`, açıklamayı yaz (Generate release notes düğmesi var).
+3. *Attach binaries* alanına şunları sürükle: `TaktikAlanCizici-X.Y.Z-win-x64.exe`, `TaktikAlanCizici-X.Y.Z-portable-x64.exe`, `latest.yml`, `*.blockmap` (isteğe bağlı: `.dmg`, `.AppImage`, ve `npm run package` ile üretilen `release/taktik_alan_cizici.html`).
+4. *Publish release*.
+
+Otomatik güncelleme açıksa uygulama `latest.yml` dosyasını Release'te arar; bu dosya yoksa güncelleme bulunmaz.
+
+### Opsiyonel: GitHub Actions
+`.github/workflows/` içinde `ci.yml` (PR'larda typecheck + Vitest + Playwright), `pages.yml` ve `release.yml` (etiket atılınca tüm platformlar) hazırdır. Actions hesapta kullanılabiliyorsa ek kolaylıktır; yukarıdaki elle akışın yerine zorunlu değildir. `pages.yml` kullanılacaksa Pages kaynağı "GitHub Actions" seçilmelidir (elle akışta "Deploy from a branch" olmalı; ikisi birlikte kullanılmaz).
+
+Çalışma düzeni: main'e doğrudan itme yok; her değişiklik dal + PR ile gelir.
 
 ## Mimari
 
@@ -98,11 +143,11 @@ Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana sür
 
 - Geliştirme: `npm run electron` (derler ve açar) · Test: `npm run test:electron` (Playwright `_electron`, `xvfb-run` gerekebilir)
 - Paketlenmiş uygulamayı test: `TAC_ELECTRON_EXE=/yol/TaktikAlanCizici-*.AppImage npx playwright test -c playwright.electron.config.ts`
-- Paket: `npm run dist:linux | dist:win | dist:mac` (çıktı `release-desktop/`). dmg yalnızca macOS'ta, NSIS kurulumu yalnızca Windows'ta ya da wine ile derlenir; `.github/workflows/desktop.yml` üçünü de CI'da üretir.
+- Paket: `npm run dist:linux | dist:win | dist:mac` (çıktı `release-desktop/`). dmg yalnızca macOS'ta, NSIS kurulumu yalnızca Windows'ta ya da wine ile derlenir; `.github/workflows/release.yml` üçünü de CI'da üretir.
 - Wine olmayan ortamda Windows için: `npx electron-builder --win portable zip --x64 -c.win.signAndEditExecutable=false` (exe simgesi/sürüm bilgisi yazılmaz).
 - Güvenlik: contextIsolation, sandbox, nodeIntegration kapalı; yalnızca `tac://app` paket dosyaları yüklenir (CSP), tüm dış ağ istekleri engellenir, IPC gönderen sayfayı doğrular.
 - Proje uzantısı `.tac` (içerik JSON, şema aynı). Eski `.json` dosyaları "Proje aç" ve sürükle-bırakla açılır.
-- Otomatik güncelleme: `electron-updater` kurulu, varsayılan KAPALI. Açmak için userData/settings.json içinde `"autoUpdate": true` ve GitHub Releases yayını gerekir.
+- Otomatik güncelleme: `electron-updater`, kaynak GitHub Releases. Varsayılan KAPALI (hiç ağ isteği yok). Açmak için *Yardım → Güncellemeleri otomatik denetle ve indir* işaretlenir (ya da userData/settings.json → `"autoUpdate": true`); *Güncellemeleri denetle…* elle denetler. Açıkken yalnızca ana sürecin GitHub adreslerine istekleri serbesttir. macOS'ta imzasız uygulamalar otomatik güncellenemez (elle indir).
 
 ## Saha kalibrasyonu ve ölçüm (v2.4.0)
 - C aracı: şablondan (FIFA 105x68, boyut ayarlanır) en az 4 bilinen nokta işaretlenir; normalize DLT homografi, yeniden izdüşüm hatası (px ve cm) gösterilir. Kamera hareket ederse farklı zamanlarda yeni anahtar eklenir, aradaki karelerde homografi köşe tabanlı enterpole edilir.

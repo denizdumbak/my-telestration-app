@@ -24,6 +24,7 @@ const MEASURE = `(() => {
 
 test("1080p: oynatma sırasında çizim ve arayüz kare düşürmez", async ({ page }) => {
   test.skip(!ensureFixture(), "ffmpeg yok: 1080p test videosu üretilemedi");
+  test.skip(!!process.env.CI && !process.env.TAC_PERF, "perf testi paylaşımlı CI makinesinde kararsız; TAC_PERF=1 ile açılır");
   test.setTimeout(120_000);
   const errors = await openApp(page);
   await page.setInputFiles("#file", FIX);
@@ -61,6 +62,7 @@ test("1080p: oynatma sırasında çizim ve arayüz kare düşürmez", async ({ p
 
 test("1080p sunum modu (Faz 3b): klip oynatırken kare aralığı ve çizim süresi p95 < 20 ms", async ({ page }) => {
   test.skip(!ensureFixture(), "ffmpeg yok: 1080p test videosu üretilemedi");
+  test.skip(!!process.env.CI && !process.env.TAC_PERF, "perf testi paylaşımlı CI makinesinde kararsız; TAC_PERF=1 ile açılır");
   test.setTimeout(120_000);
   const errors = await openApp(page);
   await page.setInputFiles("#file", FIX);

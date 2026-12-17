@@ -31,4 +31,5 @@ export class Settings {
   bounds(): Bounds | null { return this.d.bounds; }
   setBounds(b: Bounds) { this.d.bounds = b; this.flush(); }
   autoUpdate(): boolean { return this.d.autoUpdate === true; }
+  setAutoUpdate(v: boolean) { this.d.autoUpdate = v; this.flush(); }
 }
