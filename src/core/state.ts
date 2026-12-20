@@ -40,7 +40,7 @@ export const S = {
   /** Açı aracı: çizilmekte olan açının kimliği ve hangi noktanın sıradaki olduğu. */
   angleDraft: null as { id: number; step: number } | null,
   // arayüz modu ve oynatma
-  mode: "draw" as "code" | "draw" | "present",
+  mode: "draw" as "code" | "draw" | "montage" | "stats" | "present",
   speed: 1,
   loop: false,
   // video modu

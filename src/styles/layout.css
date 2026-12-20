@@ -58,7 +58,7 @@ body:not(.focus) #cv { box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgba(0, 0,
 .app .sep { height: 18px; background: var(--line); align-self: center; }
 
 .modes { display: flex; gap: 2px; padding: 3px; background: var(--bg0); border: 1px solid var(--line); border-radius: 9px; }
-.app .modes button { background: transparent; padding: 5px 22px; font-size: 13px; font-weight: 600; color: var(--muted); border-radius: 6px; }
+.app .modes button { background: transparent; padding: 5px 16px; font-size: 13px; font-weight: 600; color: var(--muted); border-radius: 6px; }
 .app .modes button:hover { color: var(--fg); background: var(--panel-2); }
 .app .modes button[aria-selected="true"] { background: var(--accent); color: #04191a; }
 

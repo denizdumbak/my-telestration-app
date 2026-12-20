@@ -102,7 +102,8 @@ const MODE_INFO: Record<string, { title: string; text: string; icon: string }> =
   code: { title: "Kodla", icon: '<path d="M5 4v16M5 5h11l-2 4 2 4H5"/>', text: "Maçı izlerken olay düğmeleriyle (pas, şut, top kaybı…) an kodlayacağın ekran. Olaylar zaman çizelgesindeki olay satırına düşer; sonra klip ve oynatma listesi olur. Faz 3'te gelecek." },
   present: { title: "Sun", icon: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>', text: "Hazırladığın klipleri ve çizimleri tam ekran, oynatma listesi sırasıyla sunacağın ekran. Faz 3'te gelecek." },
 };
-export function setMode(m: "code" | "draw" | "present") {
+export type Mode = "code" | "draw" | "montage" | "stats" | "present";
+export function setMode(m: Mode) {
   if (S.mode === m) return;
   const was = S.mode;
   if (was === "present") exitPresent();
@@ -111,12 +112,18 @@ export function setMode(m: "code" | "draw" | "present") {
   const scr = $("modeScreen"), info = MODE_INFO[m];
   scr.hidden = true;
   void scr; void info;
-  if (m === "code") { showTab("code"); emitCode(false); } else emitCode(false);
+  if (m === "code" || m === "stats") showTab("code");
+  if (m === "montage") showTab("clips");
+  emitCode(false);
+  if (m === "stats") requestAnimationFrame(() => {
+    const d = document.querySelector<HTMLDetailsElement>('.csec[data-sec="matrix"]');
+    if (d) { d.open = true; d.scrollIntoView({ block: "nearest" }); }
+  });
   if (m === "present") enterPresent();
   else requestAnimationFrame(() => { fitCanvas(); render(); });
 }
 function initModes() {
-  document.querySelectorAll<HTMLElement>(".modes [role=tab]").forEach((t) => t.addEventListener("click", () => setMode(t.dataset.mode as "code" | "draw" | "present")));
+  document.querySelectorAll<HTMLElement>(".modes [role=tab]").forEach((t) => t.addEventListener("click", () => setMode(t.dataset.mode as Mode)));
 }
 
 // ---------- odak modu ----------

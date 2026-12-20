@@ -36,7 +36,7 @@ export function initKeyboard() {
     if (typing) return;
     if (S.mode === "present") { handlePresentKey(e); return; }
     if (S.mode === "code" && handleCodeKey(e)) return;
-    if (S.mode !== "draw") return;      // Kodla / Sun ekranlarında çizim kısayolları kapalı
+    if (S.mode !== "draw" && S.mode !== "montage") return;      // Kodla / İstatistik / Sun ekranlarında çizim kısayolları kapalı
     if (e.key === "Delete" || e.key === "Backspace") {
       if (deleteSelectedKey()) { e.preventDefault(); return; }
       const o = sel(); e.preventDefault();

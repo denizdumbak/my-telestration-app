@@ -8,12 +8,27 @@ test.describe("yeni düzen: duman testleri (1400x800)", () => {
   test("ana bölgeler görünür, taşma yok, görüntü kullanılabilir boyutta", async ({ page }) => {
     const errors = await openApp(page);
     for (const sel of ["#appbar", "#toolbar", "#viewport", "#transport", "#tlPanel", "#rightPanel", "#cv"]) await expect(page.locator(sel)).toBeVisible();
-    await expect(page.locator(".modes [role=tab]")).toHaveText(["Kodla", "Çiz", "Sun"]);
+    await expect(page.locator(".modes [role=tab]")).toHaveText(["Kodla", "Çiz", "Montaj", "İstatistik", "Sun"]);
     await expect(page.locator("#toolbar button.grp")).toHaveCount(5);
     await expect(page.locator(".tabs [role=tab]")).toHaveText(["Özellikler", "Katmanlar", "Kod", "Klipler"]);
     const over = await page.evaluate(() => ({ x: document.documentElement.scrollWidth - window.innerWidth, y: document.documentElement.scrollHeight - window.innerHeight }));
     expect(over.x).toBeLessThanOrEqual(0); expect(over.y).toBeLessThanOrEqual(0);
     expect((await box(page, "#cv")).width).toBeGreaterThan(500);
+    expect(errors).toEqual([]);
+  });
+
+  test("Montaj ve İstatistik modları doğru sağ sekmeyi açar, Montaj'da çizim kısayolu çalışır", async ({ page }) => {
+    const errors = await openApp(page);
+    const tab = (n: string) => page.locator(`.tabs [data-tab=${n}]`);
+    await page.locator(".modes [data-mode=montage]").click();
+    await expect(tab("clips")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("l");
+    await expect(page.locator("#toolbar button[data-group=player]")).toHaveAttribute("aria-pressed", "true");
+    await page.locator(".modes [data-mode=stats]").click();
+    await expect(tab("code")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#matrixBox")).toBeVisible();
+    await page.locator(".modes [data-mode=draw]").click();
+    expect(await page.evaluate(() => document.body.dataset.mode)).toBe("draw");
     expect(errors).toEqual([]);
   });
 

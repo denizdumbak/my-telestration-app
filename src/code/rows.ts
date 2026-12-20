@@ -54,7 +54,7 @@ export function buildEventRows() {
   const host = $("tlEvRows"); host.textContent = "";
   const d = S.videoMode ? video.duration || 0 : 0;
   const frag = document.createDocumentFragment();
-  const showAll = S.mode === "code";
+  const showAll = S.mode === "code" || S.mode === "stats";
   let any = false;
   for (const b of C.st.buttons) {
     const evs = C.st.events.filter((e) => e.cat === b.id);
