@@ -141,10 +141,11 @@ function registerIpc() {
     return { id, path: r.filePath };
   }));
   const getExport = (e: IpcMainInvokeEvent, id: unknown) => { const x = typeof id === "string" ? exports.get(id) : undefined; if (!x || x.owner !== e.sender.id) throw new Error("Geçersiz dışa aktarma"); return x; };
-  ipcMain.handle("export:chunk", guard((e, id: unknown, data: unknown) => {
+  ipcMain.handle("export:chunk", guard((e, id: unknown, data: unknown, position: unknown) => {
     const x = getExport(e, id);
     if (!(data instanceof Uint8Array) || data.byteLength > 64 * 1024 * 1024) throw new Error("Geçersiz veri");
-    fs.writeSync(x.fd, data);
+    if (typeof position === "number" && Number.isSafeInteger(position) && position >= 0) fs.writeSync(x.fd, data, 0, data.byteLength, position);
+    else fs.writeSync(x.fd, data);
   }));
   ipcMain.handle("export:end", guard((e, id: unknown) => {
     const x = getExport(e, id); fs.closeSync(x.fd); fs.renameSync(x.tmp, x.target); exports.delete(id as string);

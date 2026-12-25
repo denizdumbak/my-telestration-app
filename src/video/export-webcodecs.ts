@@ -28,9 +28,9 @@ export async function pickVideoCodec(w: number, h: number, bitrate: number): Pro
   }
   return null;
 }
-export async function pickAudioCodec(ch: number): Promise<Sel<"aac" | "opus"> & { cfg: AudioEncoderConfig } | null> {
+export async function pickAudioCodec(ch: number, sr = 48000): Promise<Sel<"aac" | "opus"> & { cfg: AudioEncoderConfig } | null> {
   for (const [mux, codec] of [["aac", "mp4a.40.2"], ["opus", "opus"]] as ["aac" | "opus", string][]) {
-    const cfg: AudioEncoderConfig = { codec, sampleRate: 48000, numberOfChannels: ch, bitrate: 192000 };
+    const cfg: AudioEncoderConfig = { codec, sampleRate: sr, numberOfChannels: ch, bitrate: 192000 };
     try { const r = await AudioEncoder.isConfigSupported(cfg); if (r && r.supported) return { mux, cfg } as never; } catch (_) { /* sıradaki */ }
   }
   return null;

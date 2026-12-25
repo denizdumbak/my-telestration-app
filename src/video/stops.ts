@@ -36,8 +36,8 @@ export type VideoSource = File | { name: string; url: string };
 export function loadVideo(f: VideoSource) {
   stopEngine();
   if (video.src) URL.revokeObjectURL(video.src);
-  if (f instanceof File) { video.src = URL.createObjectURL(f); S.videoFile = f; }
-  else { const url = f.url; video.src = url; S.videoFile = { arrayBuffer: () => fetch(url).then((r) => r.arrayBuffer()) }; }
+  if (f instanceof File) { video.src = URL.createObjectURL(f); S.videoFile = f; S.videoUrl = null; }
+  else { const url = f.url; video.src = url; S.videoFile = { arrayBuffer: () => fetch(url).then((r) => r.arrayBuffer()) }; S.videoUrl = url; }
   S.videoName = f.name;
   video.onloadedmetadata = async () => {
     const sc = Math.min(1, MAX_W / video.videoWidth);

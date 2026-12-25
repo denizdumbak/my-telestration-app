@@ -26,7 +26,7 @@ const bridge: TacBridge = {
   },
   exportFile: {
     begin: (filename) => ipcRenderer.invoke("export:begin", String(filename)),
-    chunk: (id, data) => ipcRenderer.invoke("export:chunk", String(id), data),
+    chunk: (id, data, position) => ipcRenderer.invoke("export:chunk", String(id), data, typeof position === "number" ? position : null),
     end: (id) => ipcRenderer.invoke("export:end", String(id)),
     abort: (id) => ipcRenderer.invoke("export:abort", String(id)),
   },

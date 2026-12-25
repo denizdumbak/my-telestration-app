@@ -22,10 +22,10 @@ export function drawStopFrame(s: Stop, el: number) {
   } finally { S.objects = keep.objects; S.img = keep.img; S.maskCanvas = keep.maskCanvas; }
 }
 /** Oynayan videonun t anındaki karesini aralık çizimleriyle birlikte tuvale çizer (oynatma ve MP4 dışa aktarma). maskKey: kare maskesi önbelleği. */
-export function drawPlayFrame(t: number, maskKey?: string) {
+export function drawPlayFrame(t: number, maskKey?: string, src?: CanvasImageSource) {
   const g = S.ctx, W = S.cv.width, H = S.cv.height;
   (window as unknown as { __lastDrawT?: number }).__lastDrawT = t;   // test kancası: tuvalde şu an hangi kare var
-  g.drawImage(video, 0, 0, W, H);       // video tuvali tamamen kaplar; ayrıca temizlemek gerekmez (1080p'de ~1 ms)
+  g.drawImage(src || video, 0, 0, W, H);       // src: çözülmüş kare (dışa aktarma); yoksa video öğesi. Video tuvali tamamen kaplar; ayrıca temizlemek gerekmez (1080p'de ~1 ms)
   drawRangeLayer(g, t, { animate: true, maskKey: maskKey || "f" + Math.floor(t * 15) });
 }
 

@@ -4,9 +4,12 @@ import { el } from "../ui/dom";
 import { toast } from "../ui/toast";
 import { fmtT, video } from "../video/element";
 import { C, emitCode } from "./store";
+import { K, emitClips } from "../clips/store";
+import { type ListOptions, buildAutoLists, installAutoLists, isAutoKind } from "../clips/auto-list";
 import { type AutoClip, type AutoOptions, type MatchData, applyAuto, autoUntouched, clearAuto, clipsToEvents, defaultAutoOptions, forGame, parseMatchCsv, parseMatchHtml, periodReport, suggestClips } from "./auto";
 
 const A = { data: null as MatchData | null, game: "", name: "", opt: defaultAutoOptions(), clips: null as AutoClip[] | null };
+const L: ListOptions = { kinds: ["toplu-oyun", "topsuz-oyun"], zones: [], split: "one" };
 const cur = () => (A.data ? forGame(A.data, A.game) : { events: [], teams: [] as string[] });
 const nv = (s: string, d: number) => { const x = parseFloat(s.replace(",", ".")); return isFinite(x) ? x : d; };
 
@@ -78,6 +81,30 @@ export function autoView(rerender: () => void): Node {
       toast(`${res.added} olay eklendi` + (res.removed ? `, ${res.removed} eski otomatik olay yenilendi` : "") + (res.skipped ? `, ${res.skipped} klip elle düzeltilmiş olayla çakıştığı için atlandı` : ""));
     } }));
     if (!S.videoMode) box.append(el("p", { class: "muted", text: "Klipleri eklemek için önce videoyu yükle." }));
+  }
+  // oynatma listesi: seçilen tür ve bölgeler, tek ya da ayrı listeler, tekrarsız klipler
+  const nAutoAll = C.st.events.filter(isAutoKind).length;
+  if (A.clips || nAutoAll) {
+    const chk = (id: string, label: string, on: boolean, set: (v: boolean) => void) => { const c = el("input", { type: "checkbox", id }) as HTMLInputElement; c.checked = on; c.addEventListener("change", () => set(c.checked)); return el("label", { class: "inl" }, [c, document.createTextNode(label)]); };
+    const tog = (arr: string[] | number[], v: string | number, on: boolean) => { const a = arr as (string | number)[]; const i = a.indexOf(v); if (on && i < 0) a.push(v); else if (!on && i >= 0) a.splice(i, 1); };
+    const mode = el("select", { id: "listSplit", "aria-label": "Liste düzeni" }, [el("option", { value: "one", text: "Tek liste (maç sırasıyla)" }), el("option", { value: "kind", text: "Türe göre ayrı listeler" }), el("option", { value: "kind-zone", text: "Tür ve bölgeye göre ayrı listeler" })]) as HTMLSelectElement;
+    mode.value = L.split; mode.addEventListener("change", () => { L.split = mode.value as ListOptions["split"]; });
+    box.append(el("div", { class: "alist", id: "autoListBox" }, [
+      el("strong", { text: "Oynatma listesi" }),
+      el("div", { class: "inl" }, [chk("listWith", "Toplu", L.kinds.includes("toplu-oyun"), (v) => tog(L.kinds, "toplu-oyun", v)), chk("listWithout", "Topsuz", L.kinds.includes("topsuz-oyun"), (v) => tog(L.kinds, "topsuz-oyun", v))]),
+      el("div", { class: "inl" }, [1, 2, 3].map((n) => chk("listZ" + n, n + ". bölge", L.zones.includes(n), (v) => tog(L.zones, n, v)))),
+      el("p", { class: "muted", text: "Hiç bölge seçilmezse hepsi alınır. Ardışık kliplerde aynı saniyeler tekrar edilmez." }),
+      mode,
+      el("button", { type: "button", id: "autoToList", class: "primary", text: "Oynatma listesi oluştur", title: "Önizlemedeki klipleri Kodla olayı olarak ekler (gerekirse) ve seçime göre oynatma listesi kurar; önceki otomatik listeler yenilenir", onclick: () => {
+        if (A.clips) { const r = clipsToEvents(A.clips, C.st); applyAuto(C.st, r.events, r.buttons, r.tagGroups); A.clips = null; emitCode(); }
+        const b = buildAutoLists(K.st, C.st.events, L, video.duration || 0);
+        if (!b.lists.length) { toast("Seçime uyan otomatik klip yok"); rerender(); return; }
+        installAutoLists(K.st, b.lists); emitClips();
+        const n = b.lists.reduce((a, l) => a + l.clips.length, 0);
+        toast(`${b.lists.length} liste, ${n} klip, toplam ${Math.floor(b.total / 60)} dk ${Math.round(b.total % 60)} sn` + (b.trimmed > 0 ? ` · ${b.trimmed.toFixed(0)} sn tekrar çıkarıldı` : ""));
+        document.querySelector<HTMLElement>(".tabs [data-tab=clips]")?.click();
+      } }),
+    ]));
   }
   const nAuto = C.st.events.filter((e) => autoUntouched(e) && !e.players.length).length, nKept = C.st.events.filter((e) => e.auto != null).length - nAuto;
   if (nAuto || nKept) {
