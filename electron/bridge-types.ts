@@ -21,7 +21,8 @@ export interface TacBridge {
   };
   exportFile: {
     begin(filename: string): Promise<{ id: string; path: string } | null>;
-    chunk(id: string, data: Uint8Array): Promise<void>;
+    /** position verilirse veri dosyanın o konumuna yazılır (MP4 başlığı sonradan güncellenir); verilmezse sona eklenir. */
+    chunk(id: string, data: Uint8Array, position?: number): Promise<void>;
     end(id: string): Promise<{ path: string }>;
     abort(id: string): Promise<void>;
   };

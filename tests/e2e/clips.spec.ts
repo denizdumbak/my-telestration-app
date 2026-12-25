@@ -37,6 +37,8 @@ function meanColor(file: string, t: number): [number, number, number] {
 }
 
 test.describe("klipler ve oynatma listesi (Faz 3b)", () => {
+  // Kaydetme penceresi başsız testte açılamaz: bu testler bellek + indirme yolunu dener (yedek yol)
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { delete (window as any).showSaveFilePicker; }); });
   test("olaydan klip, süzgeçten toplu klip, elle aralık; sıralama (düğme ve sürükle-bırak), ad/not/giriş-çıkış", async ({ page }) => {
     const errors = await openApp(page); await loadVideo(page);
     await page.click(".modes [data-mode=code]");

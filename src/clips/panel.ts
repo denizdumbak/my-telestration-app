@@ -8,7 +8,7 @@ import { filterEvents, type CodeEvent } from "../code/model";
 import { goTo } from "../code/rows";
 import { type Clip, type Playlist, TRANS_MAX, TRANS_MIN, CARD_MAX, CARD_MIN, clipFromEvent, makeClip, moveItem, newPlaylist, normRange, rangeIn, setCardSec, setTransSec, stopsIn } from "./model";
 import { K, curList, emitClips, onClipsChange } from "./store";
-import { exportPlaylist, planOf } from "./export";
+import { type Quality, QUALITY_LABEL, X, exportEstimate, exportPlaylist, fmtBytes, fmtDur, loadExportPrefs, planOf, setExportPrefs } from "./export";
 
 let host: HTMLElement | null = null;
 /** Elle aralık: giriş ve çıkış işaretleri (kaynak saniyesi). */
@@ -79,6 +79,19 @@ function clipRow(pl: Playlist, c: Clip, i: number): HTMLElement {
   return li;
 }
 
+/** Kalite, hız ve tahmini boyut/süre: uzun listelerde işlem yükünü ve dosya boyutunu önceden gösterir. */
+function exportOpts(pl: Playlist): HTMLElement {
+  const q = el("select", { id: "plQuality", "aria-label": "Çıktı kalitesi" }, (Object.keys(QUALITY_LABEL) as Quality[]).map((k) => el("option", { value: k, text: QUALITY_LABEL[k] }))) as HTMLSelectElement; q.value = X.quality;
+  const fast = el("input", { type: "checkbox", id: "plFast", "aria-label": "Hızlı işle" }) as HTMLInputElement; fast.checked = X.fast;
+  q.addEventListener("change", () => { setExportPrefs(q.value as Quality, fast.checked); emitClips(false); }); fast.addEventListener("change", () => { setExportPrefs(q.value as Quality, fast.checked); emitClips(false); });
+  const e = exportEstimate(pl, S.cv.width, S.cv.height);
+  return el("div", { class: "expopts" }, [
+    el("div", { class: "row" }, [el("label", {}, [document.createTextNode("Kalite"), q])]),
+    el("div", { class: "row" }, [el("label", { class: "inl", title: "H.264 MP4 videoda klipleri doğrudan çözer (gerçek zamandan hızlı, ölçülen ~5x); olmazsa otomatik gerçek zamanlı yönteme döner" }, [fast, document.createTextNode("Hızlı işle (doğrudan çöz)")])]),
+    el("p", { class: "muted", id: "plEstimate", text: pl.clips.length ? `Tahmini dosya ~${fmtBytes(e.bytes)} · işlem ~${fmtDur(e.wallSec)}` : "" }),
+  ]);
+}
+
 function rerender() {
   if (!host) return;
   const a = document.activeElement as HTMLElement | null;
@@ -132,6 +145,7 @@ function rerender() {
       el("div", { class: "row" }, [el("label", {}, [document.createTextNode("Geçiş"), trans]), el("label", {}, [document.createTextNode("sn"), ts])]),
       el("div", { class: "row" }, [el("label", { class: "inl" }, [cards, document.createTextNode("Başlık kartı (klip adı + not)")]), el("label", {}, [document.createTextNode("sn"), cs])]),
       el("p", { class: "muted", id: "plTotal", "data-total": plan.total.toFixed(3), text: pl.clips.length ? `Toplam: ${fmtS(plan.total)} · ${pl.clips.length} klip` : "Toplam: 0 sn" }),
+      exportOpts(pl),
     ]));
     host.append(el("div", { class: "cact" }, [
       el("button", { type: "button", id: "plExport", class: "primary", text: "MP4 dışa aktar", ...(pl.clips.length && S.videoMode ? {} : { disabled: "" }), onclick: () => void exportPlaylist(pl) }),
@@ -142,6 +156,7 @@ function rerender() {
 }
 
 export function initClipsPanel() {
+  loadExportPrefs();
   const tab = $("tab-clips"); tab.textContent = ""; host = el("div", { class: "clipspanel", id: "clipsPanel" }); tab.append(host);
   onClipsChange(rerender);
   // seçili olay, süzgeç ve video durumu değişince düğme sayıları tazelensin

@@ -11,6 +11,7 @@ import { type Axis, axisList, buildMatrix, matrixCsv } from "./matrix";
 import { addEventsAsClips } from "../clips/panel";
 import { eventsToCsv, eventsToXml, importCsv, importXml } from "./io";
 import { goTo } from "./rows";
+import { autoView } from "./autoPanel";
 
 const open = new Set<string>(["buttons", "tags", "players", "event", "roster", "filter"]);
 function section(id: string, title: string, body: Node[], extra?: Node | null) {
@@ -289,7 +290,7 @@ function rerender() {
   );
   const ev = eventView(); if (ev) host.append(section("event", "Seçili olay", [ev]));
   host.append(section("roster", "Kadro", [rosterView()]), section("filter", "Olaylar ve süzgeç", [filterView()]), section("matrix", "Veri matrisi", [matrixView()]));
-  host.append(section("files", "İçe / dışa aktar", [fileOps()]));
+  host.append(section("auto", "Otomatik kodlama (olay verisi)", [autoView(rerender)]), section("files", "İçe / dışa aktar", [fileOps()]));
   if (host.parentElement) host.parentElement.scrollTop = scrollTop;
 }
 export function initCodePanel() {

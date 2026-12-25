@@ -47,6 +47,8 @@ export const S = {
   videoMode: false,
   videoName: "",
   videoFile: null as { arrayBuffer(): Promise<ArrayBuffer> } | null,
+  /** Video dosyası değil de URL'den (masaüstü) açıldıysa adres; ses okumak için Range istekleri kullanılır. */
+  videoUrl: null as string | null,
   stops: [] as Stop[],
   activeStop: null as Stop | null,
   engine: null as Engine | null,
