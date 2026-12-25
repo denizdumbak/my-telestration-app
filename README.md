@@ -170,3 +170,18 @@ Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana sür
 - **Yapışkan seçim** (Kod sekmesi, Etiketler): açıkken seçilen etiket ve oyuncular her yeni olaya uygulanır ve Esc gerekmeden kalır; seçili olay kendi bölümünde düzenlenir.
 - Durak ↔ aralık dönüşümü artık geri alınır / yinelenir. Proje şeması **v7** (`clips`); v2–v6 projeler açılır.
 - Test: `tests/e2e/clips.spec.ts` (klip, ffprobe süre, sunum, matris, sticky, v6 açılışı), `perf.spec.ts` (1080p sunum p95), `tests/electron/smoke.spec.ts` #10 (diske export).
+
+## Otomatik kodlama (v2.7.0, olay verisinden)
+Videoyu işlemez; WhoScored olay verisinden (soccerdata) seçilen takımın **toplu / topsuz oyun** klipleri ve **1./2./3. bölge** etiketi önerir. Sonuç Kodla olayı olur, olay satırlarında düzeltilir. Doğruluk verinin kalitesine bağlıdır; ilk maçta ilk 15 dakikayı elle kodlayıp karşılaştır.
+
+**Windows kurulumu (bir kez):**
+1. Python 3.10+ kur (python.org, "Add python to PATH" kutusunu işaretle) ve Google Chrome'un kurulu olduğundan emin ol.
+2. Komut satırı: `pip install soccerdata` (2026.43.0 ile lig adları ve sezon biçimi kaynaktan doğrulandı; gerçek maç çekimi denenmedi)
+3. Maçı çek: `python tools\whoscored_export.py --league "ENG-Premier League" --season 2026 --team "Hull" --out hull.csv`
+   - Lig hazır listesi: ENG-Premier League, ESP-La Liga, FRA-Ligue 1, GER-Bundesliga, ITA-Serie A, INT-World Cup, INT-European Championship, INT-Women's World Cup. **ENG-Championship hazır değil.**
+   - Sezon: `2026`, `2026-27`, `26-27`, `2627` hepsi 2026-27 demektir; `2025` = 2025-26.
+4. Uygulamada **Kodla → Kod paneli → Otomatik kodlama**: CSV'yi seç, takımı seç, videoyu 1. devre başladığı ana getirip "Şu an", 2. devre için aynısı, **Önizle**, **Ekle**.
+
+Varsayılanlar ayarlanır: 1. bölge kendi kale tarafı (tersine çevrilir), üçte bir sınırları, 3 sn ön / 5 sn arka, top kazanınca 10 sn geçiş, 4 sn'den yakın klipler birleşir.
+Not: soccerdata (2026.43.0) WhoScored'u görünür bir Chrome penceresiyle açar ve CAPTCHA çıkarsa kendiliğinden tıklayarak çözmeyi dener (kütüphanenin kendi davranışı; betik bunu açıp kapatmaz). Proxy/Tor varsayılan kapalıdır, betik kullanmaz. IP engeli çıkarsa durur, engeli aşmaya çalışma.
+Not: WhoScored kullanım şartları içeriğin izinsiz kopyalanmasını yasaklar; kişisel analiz için kendi sorumluluğunda kullan, veriyi paylaşma. WhoScored yapısı değişirse soccerdata çalışmayabilir.
