@@ -4,30 +4,41 @@ import { el } from "../ui/dom";
 import { toast } from "../ui/toast";
 import { fmtT, video } from "../video/element";
 import { C, emitCode } from "./store";
-import { type AutoClip, type AutoOptions, type MatchEvent, clipsToEvents, defaultAutoOptions, parseMatchCsv, suggestClips } from "./auto";
+import { type AutoClip, type AutoOptions, type MatchData, clipsToEvents, defaultAutoOptions, forGame, parseMatchCsv, parseMatchHtml, suggestClips } from "./auto";
 
-const A = { events: [] as MatchEvent[], teams: [] as string[], name: "", opt: defaultAutoOptions(), clips: null as AutoClip[] | null };
+const A = { data: null as MatchData | null, game: "", name: "", opt: defaultAutoOptions(), clips: null as AutoClip[] | null };
+const cur = () => (A.data ? forGame(A.data, A.game) : { events: [], teams: [] as string[] });
 const nv = (s: string, d: number) => { const x = parseFloat(s.replace(",", ".")); return isFinite(x) ? x : d; };
 
 export function autoView(rerender: () => void): Node {
   const box = el("div", { class: "cauto", id: "autoBox" });
-  const inp = el("input", { type: "file", accept: ".csv,text/csv", id: "autoFile", style: "display:none" }) as HTMLInputElement;
+  const inp = el("input", { type: "file", accept: ".csv,.html,.htm,text/csv,text/html", id: "autoFile", style: "display:none" }) as HTMLInputElement;
   inp.addEventListener("change", async () => {
     const f = inp.files?.[0]; if (!f) return;
     try {
-      const r = parseMatchCsv(await f.text()); A.events = r.events; A.teams = r.teams; A.name = f.name; A.clips = null;
-      A.opt = { ...A.opt, team: r.teams.includes(A.opt.team) ? A.opt.team : r.teams[0] || "" };
+      const text = await f.text(); const html = /\.html?$/i.test(f.name);
+      const r = html ? parseMatchHtml(text) : parseMatchCsv(text); A.data = r; A.name = f.name; A.clips = null; A.game = r.games[0] || "";
+      const t = forGame(r, A.game).teams; A.opt = { ...A.opt, team: t.includes(A.opt.team) ? A.opt.team : t[0] || "" };
       toast(`${r.events.length} olay okundu`);
-    } catch (_) { toast("Olay CSV'si okunamadı: period, minute, second, type, team, x, y sütunları gerekli (soccerdata WhoScored çıktısı)"); }
-    rerender();
+    } catch (e) {
+      const m = (e as Error).message;
+      toast(m === "no-match-data" ? "Bu sayfada maç verisi (matchCentreData) yok. WhoScored maç sayfasını tarayıcıda tamamen yüklenince 'Farklı kaydet → Web sayfası, yalnızca HTML' ile kaydet" : "Olay dosyası okunamadı: WhoScored maç sayfası (.html) ya da period, minute, second, type, team, x, y sütunlu CSV bekleniyor");
+    }
+    inp.value = ""; rerender();
   });
-  box.append(el("p", { class: "muted", text: "Olay verisini (soccerdata WhoScored read_events CSV'si) içe aktar, takımı ve devre başlangıçlarını seç; toplu / topsuz oyun klipleri ve 1-3. bölge öneri olarak Kodla olaylarına eklenir. Sonuç kesin değil, olay satırlarında düzeltebilirsin." }),
-    el("button", { type: "button", id: "autoImp", text: A.events.length ? `Olay verisi: ${A.name} (${A.events.length})` : "Olay verisi CSV'si seç…", onclick: () => inp.click() }), inp);
-  if (!A.events.length) return box;
+  box.append(el("p", { class: "muted", text: "WhoScored maç sayfasını (tarayıcıda 'Farklı kaydet', yalnızca HTML) ya da olay CSV'sini (soccerdata) içe aktar. Takımı ve devre başlangıçlarını seç; toplu / topsuz oyun klipleri ve 1-3. bölge öneri olarak Kodla olaylarına eklenir. Sonuç kesin değil, olay satırlarında düzeltebilirsin." }),
+    el("button", { type: "button", id: "autoImp", text: A.data ? `Olay verisi: ${A.name} (${A.data.events.length})` : "Maç sayfası (.html) ya da CSV seç…", onclick: () => inp.click() }), inp);
+  const info = A.data?.info; if (info) box.append(el("p", { id: "autoMatch", class: "automatch", text: `${info.title}${info.score ? " · " + info.score : ""}${info.date ? " · " + info.date : ""}` }));
+  if (A.data && A.data.games.length > 1) {
+    const g = el("select", { id: "autoGame", "aria-label": "Maç" }, A.data.games.map((x) => el("option", { value: x, text: x }))) as HTMLSelectElement; g.value = A.game;
+    g.addEventListener("change", () => { A.game = g.value; A.clips = null; const t = forGame(A.data!, A.game).teams; A.opt.team = t[0] || ""; rerender(); });
+    box.append(el("label", { class: "arow" }, [document.createTextNode("Maç"), g]));
+  }
+  if (!A.data) return box;
   const o = A.opt;
   const row = (label: string, ...kids: Node[]) => el("label", { class: "arow" }, [document.createTextNode(label), ...kids]);
   const num = (id: string, v: number, set: (n: number) => void, step = "0.5") => { const i = el("input", { type: "number", id, step, min: "0", value: String(v) }) as HTMLInputElement; i.addEventListener("change", () => { set(nv(i.value, v)); A.clips = null; }); return i; };
-  const team = el("select", { id: "autoTeam", "aria-label": "Analiz edilen takım" }, A.teams.map((t) => el("option", { value: t, text: t }))) as HTMLSelectElement;
+  const team = el("select", { id: "autoTeam", "aria-label": "Analiz edilen takım" }, cur().teams.map((t) => el("option", { value: t, text: t }))) as HTMLSelectElement;
   team.value = o.team; team.addEventListener("change", () => { o.team = team.value; A.clips = null; });
   const off = (p: 1 | 2) => el("span", { class: "inl" }, [num("autoOff" + p, o.offset[p], (n) => { o.offset[p] = n; }, "0.1"),
     el("button", { type: "button", class: "sm", id: "autoSet" + p, text: "Şu an", title: "Videonun şu anki anını bu devrenin başlama anı yap", onclick: () => { o.offset[p] = Math.round(video.currentTime * 10) / 10; A.clips = null; rerender(); } })]);
@@ -41,7 +52,7 @@ export function autoView(rerender: () => void): Node {
     row("Top kazanınca geçiş (sn)", num("autoTrans", o.transition, (n) => { o.transition = n; })), row("Birleştirme boşluğu (sn)", num("autoGap", o.mergeGap, (n) => { o.mergeGap = n; })),
     row("Bölge sınırları (0-100)", num("autoZ1", o.zoneCuts[0], (n) => { o.zoneCuts[0] = n; }, "1"), num("autoZ2", o.zoneCuts[1], (n) => { o.zoneCuts[1] = n; }, "1")),
     el("label", { class: "inl", title: "Varsayılan: 1. bölge kendi kale tarafı, 3. bölge hücum tarafı" }, [rev, document.createTextNode("1. bölge hücum tarafı olsun")]),
-    el("button", { type: "button", id: "autoRun", text: "Önizle", onclick: () => { o.videoDuration = video.duration || 0; A.clips = suggestClips(A.events, o); rerender(); } }),
+    el("button", { type: "button", id: "autoRun", text: "Önizle", onclick: () => { o.videoDuration = video.duration || 0; A.clips = suggestClips(cur().events, o); rerender(); } }),
   );
   if (A.clips) {
     const c = A.clips; const z = (k: "with" | "without") => [1, 2, 3].map((n) => c.filter((x) => x.kind === k && x.zone === n).length);

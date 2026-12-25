@@ -19,6 +19,9 @@ Notlar:
 import argparse, sys
 
 MIN_SD = (2026, 43)
+NULL_CACHE_MSG = ("WhoScored lig listesi (allRegions) sayfadan okunamadı; soccerdata bunu boş önbelleğe (tiers.json) yazmış olabilir.\n"
+                  "Önce ~/soccerdata/data/WhoScored klasöründeki tiers.json dosyasını sil ve tekrar dene. Yine olmazsa WhoScored sayfa yapısını değiştirmiş ya da botu engelliyor olabilir:\n"
+                  "bu durumda maç sayfasını tarayıcıda açıp 'Farklı kaydet → yalnızca HTML' ile kaydet ve uygulamada Otomatik kodlama bölümüne yükle (betik gerekmez).")
 
 def check_env() -> int:
     """Desteklenmeyen Python ya da eski soccerdata'da, yanlış kurulum önerisi yerine nedeni söyler."""
@@ -59,19 +62,26 @@ def main() -> int:
         print(f'Sezon "{a.season}" anlaşılamadı ({e}). Örnek: 2026 ya da 2026-27', file=sys.stderr); return 2
     ids = a.match
     if not ids:
-        sch = ws.read_schedule().reset_index()
+        try:
+            sch = ws.read_schedule().reset_index()
+        except TypeError:
+            print(NULL_CACHE_MSG, file=sys.stderr); return 3
+        m = sch
         if a.team:
             m = sch[sch["home_team"].str.contains(a.team, case=False, na=False) | sch["away_team"].str.contains(a.team, case=False, na=False)]
-        else:
-            m = sch
-        ids = [int(x) for x in m["game_id"].tolist()]
-        print(f"{len(ids)} maç bulundu", file=sys.stderr)
-        if not ids:
+        if m.empty:
             names = sorted(set(sch["home_team"].dropna()) | set(sch["away_team"].dropna()))
             print(f'"{a.team}" ile eşleşen maç yok. Bu lig/sezondaki takımlar: {", ".join(names)}', file=sys.stderr); return 1
-    if not ids:
-        print("Maç bulunamadı", file=sys.stderr); return 1
-    ev = ws.read_events(match_id=ids, output_fmt="events").reset_index()
+        if len(m) > 1:   # birden çok maç: hepsini indirmek yerine listele, kullanıcı seçsin
+            print(f"{len(m)} maç bulundu. İstediğini --match <kimlik> ile ver:", file=sys.stderr)
+            for _, r in m.sort_values("date").iterrows():
+                print(f'  {r["game_id"]}  {str(r["date"])[:10]}  {r["home_team"]} - {r["away_team"]}', file=sys.stderr)
+            return 1
+        ids = [int(m["game_id"].iloc[0])]
+    try:
+        ev = ws.read_events(match_id=ids, output_fmt="events").reset_index()
+    except TypeError:
+        print(NULL_CACHE_MSG, file=sys.stderr); return 3
     cols = [c for c in ["game", "period", "minute", "second", "type", "outcome_type", "team", "player", "x", "y", "end_x", "end_y"] if c in ev.columns]
     ev[cols].to_csv(a.out, index=False, encoding="utf-8-sig")
     print(f"{len(ev)} olay yazıldı: {a.out}", file=sys.stderr); return 0

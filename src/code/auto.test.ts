@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipsToEvents, defaultAutoOptions, parseMatchCsv, possessionSpells, suggestClips, toVideo, zoneOf } from "./auto";
+import { clipsToEvents, defaultAutoOptions, extractJsonObject, forGame, parseMatchCsv, parseMatchHtml, possessionSpells, suggestClips, toVideo, zoneOf } from "./auto";
 import { newCodeState } from "./model";
 
 const HEAD = "game,period,minute,second,type,outcome_type,team,player,x,y";
@@ -60,5 +60,29 @@ describe("otomatik kodlama (olay verisi)", () => {
     expect(r.tagGroups.find((g) => g.id === "otobolge")!.tags).toEqual(["1. bölge", "2. bölge", "3. bölge"]);
     expect(r.events.find((e) => e.cat === "topsuz-oyun")!.tags[0]).toMatch(/bölge$/);
     expect(clipsToEvents(c, { ...st, buttons: r.buttons, tagGroups: r.tagGroups }).buttons.length).toBe(r.buttons.length);
+  });
+
+  const page = (extra = "") => `<html><head><script>var a = {x: 1};</script></head><body><script>require.config.params["args"] = {
+    matchId: 1900001, matchCentreData: {"home":{"teamId":10,"name":"Hull City {H}"},"away":{"teamId":20,"name":"Tottenham \\"Spurs\\""},"startDate":"2026-08-15T00:00:00","ftScore":"0 : 2",
+    "playerIdNameDictionary":{"7":"Oyuncu A"},"events":[
+      {"id":1,"minute":0,"second":3,"teamId":10,"playerId":7,"x":20.5,"y":50,"period":{"value":1,"displayName":"FirstHalf"},"type":{"value":1,"displayName":"Pass"},"outcomeType":{"value":1,"displayName":"Successful"}},
+      {"id":2,"minute":0,"second":9,"teamId":20,"x":70,"y":40,"period":{"value":1,"displayName":"FirstHalf"},"type":{"value":1,"displayName":"Pass"},"outcomeType":{"value":1,"displayName":"Successful"}},
+      {"id":3,"minute":0,"second":0,"teamId":10,"period":{"value":16,"displayName":"PreMatch"},"type":{"value":32,"displayName":"Start"},"outcomeType":{"value":1,"displayName":"Successful"}}
+    ]}, matchCentreEventTypeJson: {"Pass":1} }; ${extra}</script></body></html>`;
+  it("kaydedilmiş maç sayfasından olay ve maç bilgisi okur (kod çalıştırmadan, dizge içindeki parantezlere dayanıklı)", () => {
+    const m = parseMatchHtml(page());
+    expect(m.info).toMatchObject({ home: "Hull City {H}", away: 'Tottenham "Spurs"', date: "2026-08-15", score: "0 : 2" });
+    expect(m.events.length).toBe(2); expect(m.events[0]).toMatchObject({ period: 1, sec: 3, team: "Hull City {H}", player: "Oyuncu A", x: 20.5, ok: true });
+    expect(m.events[1].team).toBe('Tottenham "Spurs"'); expect(m.teams.length).toBe(2);
+  });
+  it("sayfada veri yoksa anlaşılır hata verir; betik çalıştırılmaz", () => {
+    expect(() => parseMatchHtml("<html><body>Just a moment...</body></html>")).toThrow("no-match-data");
+    expect(extractJsonObject('x = { matchCentreData: {"a": {"b": 1}} }', "matchCentreData")).toEqual({ a: { b: 1 } });
+    expect(extractJsonObject('matchCentreData: {bozuk', "matchCentreData")).toBeNull();
+  });
+  it("CSV'de birden çok maç varsa maç seçilir", () => {
+    const two = [HEAD, "A-B,FirstHalf,0,1,Pass,Successful,H,a,20,50", "A-B,FirstHalf,0,5,Pass,Successful,S,b,60,50", "C-D,FirstHalf,0,1,Pass,Successful,X,a,20,50", "C-D,FirstHalf,0,5,Pass,Successful,Y,b,60,50"].join("\n");
+    const d = parseMatchCsv(two); expect(d.games).toEqual(["A-B", "C-D"]);
+    expect(forGame(d, "C-D").teams.sort()).toEqual(["X", "Y"]); expect(forGame(d, "A-B").events.length).toBe(2);
   });
 });

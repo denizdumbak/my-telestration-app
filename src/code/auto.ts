@@ -7,6 +7,7 @@ export interface MatchEvent {
   period: number;           // 1 = ilk devre, 2 = ikinci devre (3-4 uzatma)
   sec: number;              // maç saati (sn): dakika*60 + saniye
   type: string; ok: boolean; team: string; player: string;
+  game: string;             // CSV'de birden çok maç varsa maç etiketi (yoksa "")
   x: number | null; y: number | null;   // 0-100, olayı yapan takımın hücum yönüne göre (0 = kendi kalesi)
 }
 
@@ -19,21 +20,66 @@ const TOUCH = new Set(["pass", "takeon", "balltouch", "ballrecovery", "intercept
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** soccerdata `read_events()` CSV'si (ya da sütun adları aynı bir tablo) okunur. Gerekli sütunlar: period, minute, second, type, team, x, y. */
-export function parseMatchCsv(text: string): { events: MatchEvent[]; teams: string[] } {
+export interface MatchInfo { title: string; date: string; home: string; away: string; score: string }
+export interface MatchData { events: MatchEvent[]; teams: string[]; games: string[]; info: MatchInfo | null }
+const topTeams = (events: MatchEvent[]) => { const cnt = new Map<string, number>(); events.forEach((e) => e.team && cnt.set(e.team, (cnt.get(e.team) || 0) + 1)); return [...cnt.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]).slice(0, 2); };
+/** Seçili maçın olayları ve takımları (CSV'de birden çok maç olabilir). */
+export function forGame(d: MatchData, game: string): { events: MatchEvent[]; teams: string[] } {
+  const events = d.games.length > 1 ? d.events.filter((e) => e.game === game) : d.events; return { events, teams: topTeams(events) };
+}
+export function parseMatchCsv(text: string): MatchData {
   const rows = parseCsv(text); if (rows.length < 2) throw new Error("empty");
   const head = rows[0].map(norm); const ix = (...n: string[]) => { for (const k of n) { const i = head.indexOf(k); if (i >= 0) return i; } return -1; };
-  const cP = ix("period"), cM = ix("minute"), cS = ix("second"), cT = ix("type"), cTeam = ix("team"), cX = ix("x"), cY = ix("y"), cO = ix("outcometype", "outcome"), cPl = ix("player");
+  const cP = ix("period"), cM = ix("minute"), cS = ix("second"), cT = ix("type"), cTeam = ix("team"), cX = ix("x"), cY = ix("y"), cO = ix("outcometype", "outcome"), cPl = ix("player"), cG = ix("game");
   if (cP < 0 || cM < 0 || cT < 0 || cTeam < 0 || cX < 0) throw new Error("not-match-events");
   const events: MatchEvent[] = [];
   for (const r of rows.slice(1)) {
     const period = PERIODS[norm(r[cP] || "")]; if (!period || period > 4) continue;
     const min = parseFloat(r[cM]); if (!isFinite(min)) continue; const s = cS >= 0 ? parseFloat(r[cS]) : 0;
     const x = parseFloat(r[cX]), y = cY >= 0 ? parseFloat(r[cY]) : NaN;
-    events.push({ period, sec: min * 60 + (isFinite(s) ? s : 0), type: String(r[cT] || "").trim(), ok: cO < 0 ? true : /success/i.test(r[cO] || ""), team: String(r[cTeam] || "").trim(), player: cPl >= 0 ? String(r[cPl] || "").trim() : "", x: isFinite(x) ? x : null, y: isFinite(y) ? y : null });
+    events.push({ period, sec: min * 60 + (isFinite(s) ? s : 0), type: String(r[cT] || "").trim(), ok: cO < 0 ? true : /success/i.test(r[cO] || ""), team: String(r[cTeam] || "").trim(), player: cPl >= 0 ? String(r[cPl] || "").trim() : "", game: cG >= 0 ? String(r[cG] || "").trim() : "", x: isFinite(x) ? x : null, y: isFinite(y) ? y : null });
   }
   events.sort((a, b) => a.period - b.period || a.sec - b.sec);
-  const cnt = new Map<string, number>(); events.forEach((e) => e.team && cnt.set(e.team, (cnt.get(e.team) || 0) + 1));
-  return { events, teams: [...cnt.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]).slice(0, 2) };
+  const games = [...new Set(events.map((e) => e.game).filter(Boolean))];
+  return { events, teams: topTeams(events), games, info: null };
+}
+
+/** `matchCentreData: {…}` nesnesini metinden, JSON olarak (betik çalıştırmadan) çıkarır: dizge ve kaçışlara duyarlı süslü parantez eşleme. */
+export function extractJsonObject(text: string, key: string): unknown | null {
+  const re = new RegExp('["\']?' + key + '["\']?\\s*:\\s*\\{', "g"); const m = re.exec(text); if (!m) return null;
+  const start = m.index + m[0].length - 1; let depth = 0, inStr = false, q = "";
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) { if (c === "\\") i++; else if (c === q) inStr = false; }
+    else if (c === '"' || c === "'") { inStr = true; q = c; }
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) { try { return JSON.parse(text.slice(start, i + 1)); } catch (_) { return null; } }
+  }
+  return null;
+}
+const dn = (v: unknown): string => (v && typeof v === "object" ? String((v as { displayName?: unknown }).displayName ?? "") : v == null ? "" : String(v));
+const vn = (v: unknown): number => (v && typeof v === "object" ? Number((v as { value?: unknown }).value) : Number(v));
+
+/** Kaydedilmiş WhoScored maç sayfası (.html): sayfadaki matchCentreData verisinden olaylar, takımlar ve maç bilgisi. */
+export function parseMatchHtml(text: string): MatchData {
+  const d = extractJsonObject(text, "matchCentreData") as Record<string, unknown> | null;
+  if (!d || !Array.isArray(d.events)) throw new Error("no-match-data");
+  const home = d.home as { teamId?: number; name?: string } | undefined, away = d.away as { teamId?: number; name?: string } | undefined;
+  if (!home || !away) throw new Error("no-match-data");
+  const names = new Map<number, string>([[Number(home.teamId), String(home.name || "Ev sahibi")], [Number(away.teamId), String(away.name || "Deplasman")]]);
+  const pl = (d.playerIdNameDictionary || {}) as Record<string, string>;
+  const events: MatchEvent[] = [];
+  for (const e of d.events as Record<string, unknown>[]) {
+    const period = vn(e.period) || PERIODS[norm(dn(e.period))]; if (!period || period > 4) continue;
+    const minute = Number(e.minute); if (!isFinite(minute)) continue; const second = Number(e.second);
+    const x = Number(e.x), y = Number(e.y);
+    events.push({ period, sec: minute * 60 + (isFinite(second) ? second : 0), type: dn(e.type), ok: /success/i.test(dn(e.outcomeType)), team: names.get(Number(e.teamId)) || "", player: pl[String(e.playerId)] || "", game: "", x: e.x == null || !isFinite(x) ? null : x, y: e.y == null || !isFinite(y) ? null : y });
+  }
+  if (!events.length) throw new Error("no-match-data");
+  events.sort((a, b) => a.period - b.period || a.sec - b.sec);
+  const date = String(d.startDate || d.startTime || "").slice(0, 10), score = String(d.ftScore || d.score || "");
+  const h = names.get(Number(home.teamId))!, a = names.get(Number(away.teamId))!;
+  return { events, teams: [h, a], games: [], info: { title: `${h} - ${a}`, date, home: h, away: a, score } };
 }
 
 export interface AutoOptions {

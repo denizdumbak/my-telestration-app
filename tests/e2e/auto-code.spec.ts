@@ -32,3 +32,20 @@ test("otomatik kodlama: olay CSV'si -> önizleme -> Kodla olayları (toplu/topsu
   await expect(page.locator('.ev-row[data-cat=topsuz-oyun] .ev-bar').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("otomatik kodlama: kaydedilmiş maç sayfası (.html) yüklenir, maç adı/tarih görünür; verisiz sayfada hata", async ({ page }: { page: Page }) => {
+  const errors = await openApp(page);
+  await page.setInputFiles("#file", FIX30); await page.waitForFunction(() => document.body.classList.contains("vmode"), null, { timeout: 15_000 });
+  await page.click(".modes [data-mode=code]"); await page.locator("details[data-sec=auto] summary").click();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-"));
+  const ev = (id: number, min: number, sec: number, team: number, x: number) => `{"id":${id},"minute":${min},"second":${sec},"teamId":${team},"x":${x},"y":50,"period":{"value":1,"displayName":"FirstHalf"},"type":{"value":1,"displayName":"Pass"},"outcomeType":{"value":1,"displayName":"Successful"}}`;
+  const html = `<html><script>args = {matchCentreData: {"home":{"teamId":1,"name":"Hull City"},"away":{"teamId":2,"name":"Tottenham"},"startDate":"2026-08-15T00:00:00","ftScore":"0 : 2","events":[${ev(1, 0, 1, 1, 20)},${ev(2, 0, 6, 2, 70)},${ev(3, 0, 12, 2, 75)},${ev(4, 0, 18, 1, 30)}]}};</script></html>`;
+  const bad = path.join(dir, "bad.html"); fs.writeFileSync(bad, "<html>Just a moment...</html>");
+  await page.setInputFiles("#autoFile", bad); await expect(page.locator("#autoMatch")).toHaveCount(0);
+  const good = path.join(dir, "match.html"); fs.writeFileSync(good, html);
+  await page.setInputFiles("#autoFile", good);
+  await expect(page.locator("#autoMatch")).toHaveText(/Hull City - Tottenham · 0 : 2 · 2026-08-15/);
+  await page.selectOption("#autoTeam", "Hull City"); await page.click("#autoRun");
+  await expect(page.locator("#autoSum")).toContainText("klip");
+  expect(errors).toEqual([]);
+});

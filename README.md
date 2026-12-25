@@ -172,17 +172,24 @@ Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana sür
 - Test: `tests/e2e/clips.spec.ts` (klip, ffprobe süre, sunum, matris, sticky, v6 açılışı), `perf.spec.ts` (1080p sunum p95), `tests/electron/smoke.spec.ts` #10 (diske export).
 
 ## Otomatik kodlama (v2.7.0, olay verisinden)
-Videoyu işlemez; WhoScored olay verisinden (soccerdata) seçilen takımın **toplu / topsuz oyun** klipleri ve **1./2./3. bölge** etiketi önerir. Sonuç Kodla olayı olur, olay satırlarında düzeltilir. Doğruluk verinin kalitesine bağlıdır; ilk maçta ilk 15 dakikayı elle kodlayıp karşılaştır.
+Videoyu işlemez; WhoScored olay verisinden seçilen takımın **toplu / topsuz oyun** klipleri ve **1./2./3. bölge** etiketi önerir. Sonuç Kodla olayı olur, olay satırlarında düzeltilir. Doğruluk verinin kalitesine bağlıdır; ilk maçta ilk 15 dakikayı elle kodlayıp karşılaştır.
 
-**Windows kurulumu (bir kez):**
+**Yol 1 (önerilen, Python gerekmez): kaydedilmiş maç sayfası**
+1. WhoScored'da ilgili maçın **Match Centre** sayfasını kendi tarayıcında aç, tamamen yüklensin.
+2. Ctrl+S → türü **"Web Sayfası, Yalnızca HTML"** seç ve kaydet.
+3. Uygulamada **Kodla → Kod paneli → Otomatik kodlama** → dosyayı seç. Hangi maç olduğu (takımlar, skor, tarih) hemen altında görünür.
+4. Takımı seç, videoyu her devrenin başladığı ana getirip "Şu an" de, **Önizle**, **Ekle**.
+Uygulama dosyadaki `matchCentreData` verisini yalnızca JSON olarak okur; sayfadaki hiçbir betiği çalıştırmaz. Sayfada veri yoksa (ör. "Just a moment..." sayfası kaydedildiyse) açıklayıcı hata verir.
+
+**Yol 2 (ikincil): soccerdata betiği**, CSV üretir (uygulama CSV'yi de okur; CSV'de birden çok maç varsa maç seçtirir). WhoScored sayfa yapısını değiştirirse çalışmayabilir.
 1. **Python 3.13** kur (python.org, "Add python to PATH" işaretli). soccerdata 2026.43.0 Python 3.10-3.14 ister; Python 3.15 gibi daha yenisinde pip eski soccerdata'ya düşüp pandas'ı derlemeye çalışır ve hata verir. Google Chrome de kurulu olsun.
-2. Proje klasöründe temiz bir sanal ortam kur ve sürümü sabitle:
-   `py -3.13 -m venv .venv` → `.venv\Scripts\activate` → `pip install soccerdata==2026.43.0` (lig adları ve sezon biçimi bu sürümün kaynağından doğrulandı; gerçek maç çekimi denenmedi)
-3. Maçı çek: `python tools\whoscored_export.py --league "ENG-Premier League" --season 2026 --team "Hull" --out hull.csv`
+2. Proje klasöründe: `py -3.13 -m venv .venv` → `.venv\Scripts\activate` → `pip install soccerdata==2026.43.0`
+3. `python tools\whoscored_export.py --league "ENG-Premier League" --season 2026 --team "Hull" --out hull.csv`
+   - Takımın birden çok maçı varsa betik hepsini indirmez; tarih ve kimlikle listeler, `--match <kimlik>` ile birini seçersin.
    - Lig hazır listesi: ENG-Premier League, ESP-La Liga, FRA-Ligue 1, GER-Bundesliga, ITA-Serie A, INT-World Cup, INT-European Championship, INT-Women's World Cup. **ENG-Championship hazır değil.**
    - Sezon: `2026`, `2026-27`, `26-27`, `2627` hepsi 2026-27 demektir; `2025` = 2025-26.
-4. Uygulamada **Kodla → Kod paneli → Otomatik kodlama**: CSV'yi seç, takımı seç, videoyu 1. devre başladığı ana getirip "Şu an", 2. devre için aynısı, **Önizle**, **Ekle**.
+   - "NoneType is not iterable" hatası: WhoScored ana sayfasından lig listesi okunamamıştır. Betik bunu açıklar; `~/soccerdata/data/WhoScored/tiers.json` önbelleğini silip tekrar dene ya da Yol 1'i kullan.
 
 Varsayılanlar ayarlanır: 1. bölge kendi kale tarafı (tersine çevrilir), üçte bir sınırları, 3 sn ön / 5 sn arka, top kazanınca 10 sn geçiş, 4 sn'den yakın klipler birleşir.
 Not: soccerdata (2026.43.0) WhoScored'u görünür bir Chrome penceresiyle açar ve CAPTCHA çıkarsa kendiliğinden tıklayarak çözmeyi dener (kütüphanenin kendi davranışı; betik bunu açıp kapatmaz). Proxy/Tor varsayılan kapalıdır, betik kullanmaz. IP engeli çıkarsa durur, engeli aşmaya çalışma.
-Not: WhoScored kullanım şartları içeriğin izinsiz kopyalanmasını yasaklar; kişisel analiz için kendi sorumluluğunda kullan, veriyi paylaşma. WhoScored yapısı değişirse soccerdata çalışmayabilir.
+Not: WhoScored kullanım şartları içeriğin izinsiz kopyalanmasını yasaklar; kişisel analiz için kendi sorumluluğunda kullan, veriyi paylaşma ve maç dosyalarını depoya koyma.
