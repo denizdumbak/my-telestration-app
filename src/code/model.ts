@@ -21,6 +21,8 @@ export interface CodeEvent {
   /** Toggle olayı henüz kapatılmadıysa true; t1 geçici olarak t + lag'dır. */
   open?: boolean;
   tags: string[]; players: string[]; note: string;
+  /** Otomatik kodlamanın ürettiği olayın ilk hali (kod|başlangıç|bitiş|etiketler|not). Değişmediyse otomatik silinebilir; elle düzeltilen olaylar korunur. */
+  auto?: string;
 }
 export interface CodeState {
   buttons: CodeButton[]; tagGroups: TagGroup[]; roster: Player[]; events: CodeEvent[]; seq: number;

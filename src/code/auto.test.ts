@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipsToEvents, defaultAutoOptions, extractJsonObject, forGame, parseMatchCsv, parseMatchHtml, possessionSpells, suggestClips, toVideo, zoneOf } from "./auto";
+import { applyAuto, autoUntouched, clearAuto, clipsToEvents, periodReport, defaultAutoOptions, extractJsonObject, forGame, parseMatchCsv, parseMatchHtml, possessionSpells, suggestClips, toVideo, zoneOf } from "./auto";
 import { newCodeState } from "./model";
 
 const HEAD = "game,period,minute,second,type,outcome_type,team,player,x,y";
@@ -54,7 +54,7 @@ describe("otomatik kodlama (olay verisi)", () => {
   });
   it("Kodla olaylarına çevirir: kodlar ve bölge etiketleri eklenir, kimlikler sürer", () => {
     const st = newCodeState(); st.seq = 7; const m = parseMatchCsv(csv);
-    const c = suggestClips(m.events, { ...defaultAutoOptions("H"), minSpell: 0, minEvents: 0 });
+    const c = suggestClips(m.events, { ...defaultAutoOptions("H"), offset: { 1: 0 }, minSpell: 0, minEvents: 0 });
     const r = clipsToEvents(c, st);
     expect(r.events[0].id).toBe(7); expect(r.buttons.map((b) => b.id)).toEqual(expect.arrayContaining(["toplu-oyun", "topsuz-oyun"]));
     expect(r.tagGroups.find((g) => g.id === "otobolge")!.tags).toEqual(["1. bölge", "2. bölge", "3. bölge"]);
@@ -94,9 +94,47 @@ describe("otomatik kodlama (olay verisi)", () => {
   it("bölge değişince klip bölünür; kısa parça öncekine katılır; kapalıyken tek klip", () => {
     const rows = [HEAD]; const xs = [10, 12, 15, 20, 50, 55, 52, 54, 80, 85, 82]; // S'nin x'i; H perspektifinde 100-x
     xs.forEach((x, i) => rows.push(`m,FirstHalf,0,${i * 3},Pass,Successful,S,a,${100 - x},50`));
-    const m = parseMatchCsv(rows.join("\n")); const o = { ...defaultAutoOptions("H"), lead: 0, lag: 0, transition: 0, mergeGap: 0, minSpell: 0, minEvents: 0, include: { with: false, without: true } };
+    const m = parseMatchCsv(rows.join("\n")); const o = { ...defaultAutoOptions("H"), offset: { 1: 0 }, lead: 0, lag: 0, transition: 0, mergeGap: 0, minSpell: 0, minEvents: 0, include: { with: false, without: true } };
     const c = suggestClips(m.events, o); expect(c.map((x) => x.zone)).toEqual([1, 2, 3]);
     expect(suggestClips(m.events, { ...o, splitZones: false }).length).toBe(1);
     expect(suggestClips(m.events, { ...o, minSegment: 20 }).length).toBe(1);
+  });
+
+  // iki devrelik, gerçek süreli akış: 1. devre 0-2900 sn, 2. devre 2700-5760 sn maç saati; video 1. devre 120 sn, 2. devre 3300 sn'de başlar
+  const fullMatch = () => {
+    const rows = [HEAD]; let t = 0;
+    for (const [period, name, from, to] of [[1, "FirstHalf", 0, 2900], [2, "SecondHalf", 2700, 5760]] as const) {
+      for (t = from; t < to; t += 7) { const home = Math.floor(t / 70) % 2 === 0; rows.push(`m,${name},${Math.floor(t / 60)},${t % 60},Pass,Successful,${home ? "H" : "S"},p,${home ? 30 + (t % 40) : 70 - (t % 40)},50`); void period; }
+    }
+    return parseMatchCsv(rows.join("\n"));
+  };
+  it("iki devreli akış: ofsetler uygulanır, klipler sıralı, 2. devre 1. devrenin üstüne binmez", () => {
+    const m = fullMatch(); const o = { ...defaultAutoOptions("H"), offset: { 1: 120, 2: 3300 }, videoDuration: 6600 };
+    const c = suggestClips(m.events, o); const p1 = c.filter((x) => x.period === 1), p2 = c.filter((x) => x.period === 2);
+    expect(p1.length).toBeGreaterThan(10); expect(p2.length).toBeGreaterThan(10);
+    expect(Math.min(...p1.map((x) => x.t0))).toBeGreaterThanOrEqual(117); expect(Math.max(...p1.map((x) => x.t1))).toBeLessThanOrEqual(120 + 2900 + 10 + 1);
+    expect(Math.min(...p2.map((x) => x.t0))).toBeGreaterThanOrEqual(3300 - 3); expect(Math.max(...p2.map((x) => x.t1))).toBeGreaterThan(6000);
+    expect(Math.max(...p1.map((x) => x.t1))).toBeLessThan(Math.min(...p2.map((x) => x.t0)));
+    expect(periodReport(m.events, o)).toMatchObject({ periods: [1, 2], missing: [], warn: [] });
+  });
+  it("işaretlenmeyen devre için klip üretilmez ve raporda görünür; 2. devre erken işaretlenirse uyarır", () => {
+    const m = fullMatch(); const only1 = { ...defaultAutoOptions("H"), offset: { 1: 120 } };
+    const c = suggestClips(m.events, only1); expect(c.length).toBeGreaterThan(10); expect(c.every((x) => x.period === 1)).toBe(true);
+    expect(periodReport(m.events, only1).missing).toEqual([2]);
+    expect(suggestClips(m.events, defaultAutoOptions("H")).length).toBe(0); expect(periodReport(m.events, defaultAutoOptions("H")).missing).toEqual([1, 2]);
+    const early = periodReport(m.events, { offset: { 1: 120, 2: 500 } }); expect(early.warn.length).toBe(1); expect(early.warn[0]).toMatch(/1\. devrenin bitişinden/);
+  });
+  it("otomatik olaylar: yeniden eklemede kopya olmaz, elle kodlanan ve düzeltilen olaylar korunur, temizle yalnızca dokunulmamışları siler", () => {
+    const st = newCodeState(); const m = fullMatch(); const o = { ...defaultAutoOptions("H"), offset: { 1: 120, 2: 3300 } };
+    const run = () => { const r = clipsToEvents(suggestClips(m.events, o), st); return applyAuto(st, r.events, r.buttons, r.tagGroups); };
+    const hand = { id: st.seq++, cat: "sut", t: 50, t0: 40, t1: 55, tags: [], players: [], note: "elle" }; st.events.push(hand);
+    const a = run(); expect(a.added).toBeGreaterThan(20); const n1 = st.events.length; expect(n1).toBe(a.added + 1);
+    const again = run(); expect(again.removed).toBe(a.added); expect(st.events.length).toBe(n1);           // ikinci kopya yok
+    const auto = st.events.filter((e) => e.auto != null); const edited = auto[0], tagged = auto[1];
+    edited.t1 += 3; tagged.note = "düzeltildi"; expect(autoUntouched(edited)).toBe(false);
+    const third = run(); expect(third.removed).toBe(auto.length - 2); expect(third.skipped).toBe(2);             // düzeltilenler kalır, çakışan yenileri atlanır
+    expect(st.events).toContain(edited); expect(st.events).toContain(tagged); expect(st.events).toContain(hand);
+    expect(st.events.length).toBe(n1); const ids = st.events.map((e) => e.id); expect(new Set(ids).size).toBe(ids.length);
+    expect(clearAuto(st)).toBe(auto.length - 2); expect(st.events.filter((e) => e.auto != null).length).toBe(2); expect(st.events).toContain(hand);
   });
 });

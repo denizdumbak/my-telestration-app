@@ -45,7 +45,14 @@ test("otomatik kodlama: kaydedilmiş maç sayfası (.html) yüklenir, maç adı/
   const good = path.join(dir, "match.html"); fs.writeFileSync(good, html);
   await page.setInputFiles("#autoFile", good);
   await expect(page.locator("#autoMatch")).toHaveText(/Hull City - Tottenham · 0 : 2 · 2026-08-15/);
-  await page.selectOption("#autoTeam", "Hull City"); await page.click("#autoRun");
-  await expect(page.locator("#autoSum")).toContainText("klip");
+  await page.selectOption("#autoTeam", "Hull City");
+  await expect(page.locator("#autoMissing")).toContainText("1. devre işaretlenmedi");   // varsayılan: işaretlenmedi, 0 sayılmaz
+  await page.click("#autoRun"); await expect(page.locator("#autoSum")).toContainText("0 klip"); await expect(page.locator("#autoSum")).toContainText("işaretlenmediği için eklenmedi");
+  await page.fill("#autoOff1", "1"); await page.locator("#autoOff1").dispatchEvent("change"); await page.click("#autoRun");
+  await expect(page.locator("#autoSum")).toContainText("1. devre");
+  const evCount = () => page.evaluate(() => (window as unknown as { __tac: { code: { st: { events: unknown[] } } } }).__tac.code.st.events.length);
+  await page.click("#autoApply"); const n1 = await evCount(); expect(n1).toBeGreaterThan(0);
+  await page.click("#autoRun"); await page.click("#autoApply"); expect(await evCount()).toBe(n1);        // yeniden eklemede kopya yok
+  await page.click("#autoClear"); expect(await evCount()).toBe(0);
   expect(errors).toEqual([]);
 });

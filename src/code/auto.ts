@@ -86,7 +86,7 @@ export function parseMatchHtml(text: string): MatchData {
 export interface AutoOptions {
   team: string;
   /** Her devrenin başlama anı, video saniyesi cinsinden (kullanıcı videoda işaretler). */
-  offset: { 1: number; 2: number; 3?: number; 4?: number };
+  offset: { 1?: number; 2?: number; 3?: number; 4?: number };   // tanımsız = işaretlenmedi, o devrenin klibi üretilmez
   /** Bölge sınırları (0-100, kendi kalesinden hücuma): [b1, b2]. 1. bölge = x < b1. */
   zoneCuts: [number, number];
   /** true: 1. bölge hücum tarafı (varsayılan false: 1. bölge kendi kale tarafı). */
@@ -105,7 +105,7 @@ export interface AutoOptions {
   include: { with: boolean; without: boolean };
   videoDuration: number;
 }
-export const defaultAutoOptions = (team = ""): AutoOptions => ({ team, offset: { 1: 0, 2: 0 }, zoneCuts: [100 / 3, 200 / 3], zoneReverse: false, minSpell: 3, minEvents: 2, lead: 3, lag: 5, splitZones: true, minSegment: 4, transition: 10, mergeGap: 4, include: { with: true, without: true }, videoDuration: 0 });
+export const defaultAutoOptions = (team = ""): AutoOptions => ({ team, offset: {}, zoneCuts: [100 / 3, 200 / 3], zoneReverse: false, minSpell: 3, minEvents: 2, lead: 3, lag: 5, splitZones: true, minSegment: 4, transition: 10, mergeGap: 4, include: { with: true, without: true }, videoDuration: 0 });
 
 export interface Spell { period: number; team: string; start: number; end: number; xs: number[]; pts: { sec: number; x: number | null }[]; n: number; key: boolean }   // start/end: maç saati (sn); key: şut/gol içerir
 
@@ -169,6 +169,20 @@ export interface AutoClip { kind: "with" | "without"; zone: number | null; t0: n
 
 /** Maç saatini (devre, saniye) video saniyesine çevirir. */
 export const toVideo = (period: number, sec: number, off: AutoOptions["offset"]) => ((off as Record<number, number | undefined>)[period] ?? 0) + sec - (PERIOD_START[period] ?? 0);
+const marked = (off: AutoOptions["offset"], p: number) => typeof (off as Record<number, number | undefined>)[p] === "number";
+
+/** Verideki devreler ve durumları: işaretlenmemiş devreler için klip üretilmez; 2. devre 1. devrenin bitişinden önce işaretlendiyse uyarı. */
+export function periodReport(evs: MatchEvent[], o: Pick<AutoOptions, "offset">): { periods: number[]; missing: number[]; warn: string[] } {
+  const periods = [...new Set(evs.map((e) => e.period))].sort();
+  const missing = periods.filter((p) => !marked(o.offset, p));
+  const warn: string[] = [];
+  const o1 = o.offset[1], o2 = o.offset[2];
+  if (typeof o1 === "number" && typeof o2 === "number") {
+    const p1 = evs.filter((e) => e.period === 1); const len = p1.length ? Math.max(...p1.map((e) => e.sec)) - PERIOD_START[1] : 2700;
+    if (o2 < o1 + len) warn.push(`2. devre başlangıcı (${o2.toFixed(0)} sn), 1. devrenin bitişinden (${(o1 + len).toFixed(0)} sn) önce görünüyor: iki devrenin klipleri üst üste biner. Videoda 2. devrenin başladığı anı işaretle.`);
+  }
+  return { periods, missing, warn };
+}
 
 /** Klip önerileri: seçilen takımın toplu ve topsuz dizileri, bölgeyle birlikte. */
 export function suggestClips(evs: MatchEvent[], o: AutoOptions): AutoClip[] {
@@ -176,6 +190,7 @@ export function suggestClips(evs: MatchEvent[], o: AutoOptions): AutoClip[] {
   const spells = possessionSpells(evs, o.team, o);
   const raw: AutoClip[] = [];
   spells.forEach((s) => {
+    if (!marked(o.offset, s.period)) return;
     const kind = s.team === o.team ? "with" : "without"; if (!o.include[kind]) return;
     const ext = kind === "without" ? Math.max(o.lag, o.transition) : o.lag;
     const segs = zoneSegments(s, o);
@@ -210,5 +225,24 @@ export function clipsToEvents(clips: AutoClip[], st: CodeState): { events: CodeE
     id: seq++, cat: c.kind === "with" ? "toplu-oyun" : "topsuz-oyun", t: Math.round(c.t0 * 1000) / 1000, t0: Math.round(c.t0 * 1000) / 1000, t1: Math.round(c.t1 * 1000) / 1000,
     tags: c.zone ? [AUTO_TAGS[c.zone - 1]] : [], players: [], note: `Otomatik · ${c.period}. devre ${Math.floor(c.gt / 60)}'`,
   }));
+  events.forEach((e) => { e.auto = autoSig(e); });
   return { events, buttons, tagGroups };
+}
+
+export const autoSig = (e: Pick<CodeEvent, "cat" | "t0" | "t1" | "tags" | "note">) => `${e.cat}|${e.t0}|${e.t1}|${e.tags.join(",")}|${e.note}`;
+/** Otomatik olay hâlâ ilk haliyle mi (elle düzeltilmedi)? */
+export const autoUntouched = (e: CodeEvent) => e.auto != null && e.auto === autoSig(e);
+
+/** Otomatik olayları temizler: elle düzeltilenler (süre, kod, etiket, not, oyuncu) ve elle kodlananlar kalır. Silinen sayısını döndürür. */
+export function clearAuto(st: CodeState): number {
+  const before = st.events.length; st.events = st.events.filter((e) => !(autoUntouched(e) && e.players.length === 0)); return before - st.events.length;
+}
+/** Otomatik olayları yeniler: eski dokunulmamış otomatik olaylar silinir; elle düzeltilmiş otomatik olayla aynı koda ait ve süresi çakışan yeni olay eklenmez (ikinci kopya olmaz). */
+export function applyAuto(st: CodeState, events: CodeEvent[], buttons: CodeButton[], tagGroups: CodeState["tagGroups"]): { added: number; removed: number; skipped: number } {
+  const removed = clearAuto(st);
+  const kept = st.events.filter((e) => e.auto != null);
+  const fresh = events.filter((n) => !kept.some((k) => k.cat === n.cat && Math.min(k.t1, n.t1) - Math.max(k.t0, n.t0) > 0.5 * Math.min(k.t1 - k.t0, n.t1 - n.t0)));
+  st.buttons = buttons; st.tagGroups = tagGroups;
+  fresh.forEach((e) => { e.id = st.seq++; st.events.push(e); });
+  return { added: fresh.length, removed, skipped: events.length - fresh.length };
 }
