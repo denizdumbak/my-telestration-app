@@ -1,0 +1,58 @@
+// "Otomatik kodlama" bölümü (Kod sekmesi): olay verisi CSV'sinden toplu / topsuz oyun kliplerini ve 1-3. bölgeyi önerir; sonuç Kodla olayı olur.
+import { S } from "../core/state";
+import { el } from "../ui/dom";
+import { toast } from "../ui/toast";
+import { fmtT, video } from "../video/element";
+import { C, emitCode } from "./store";
+import { type AutoClip, type AutoOptions, type MatchEvent, clipsToEvents, defaultAutoOptions, parseMatchCsv, suggestClips } from "./auto";
+
+const A = { events: [] as MatchEvent[], teams: [] as string[], name: "", opt: defaultAutoOptions(), clips: null as AutoClip[] | null };
+const nv = (s: string, d: number) => { const x = parseFloat(s.replace(",", ".")); return isFinite(x) ? x : d; };
+
+export function autoView(rerender: () => void): Node {
+  const box = el("div", { class: "cauto", id: "autoBox" });
+  const inp = el("input", { type: "file", accept: ".csv,text/csv", id: "autoFile", style: "display:none" }) as HTMLInputElement;
+  inp.addEventListener("change", async () => {
+    const f = inp.files?.[0]; if (!f) return;
+    try {
+      const r = parseMatchCsv(await f.text()); A.events = r.events; A.teams = r.teams; A.name = f.name; A.clips = null;
+      A.opt = { ...A.opt, team: r.teams.includes(A.opt.team) ? A.opt.team : r.teams[0] || "" };
+      toast(`${r.events.length} olay okundu`);
+    } catch (_) { toast("Olay CSV'si okunamadı: period, minute, second, type, team, x, y sütunları gerekli (soccerdata WhoScored çıktısı)"); }
+    rerender();
+  });
+  box.append(el("p", { class: "muted", text: "Olay verisini (soccerdata WhoScored read_events CSV'si) içe aktar, takımı ve devre başlangıçlarını seç; toplu / topsuz oyun klipleri ve 1-3. bölge öneri olarak Kodla olaylarına eklenir. Sonuç kesin değil, olay satırlarında düzeltebilirsin." }),
+    el("button", { type: "button", id: "autoImp", text: A.events.length ? `Olay verisi: ${A.name} (${A.events.length})` : "Olay verisi CSV'si seç…", onclick: () => inp.click() }), inp);
+  if (!A.events.length) return box;
+  const o = A.opt;
+  const row = (label: string, ...kids: Node[]) => el("label", { class: "arow" }, [document.createTextNode(label), ...kids]);
+  const num = (id: string, v: number, set: (n: number) => void, step = "0.5") => { const i = el("input", { type: "number", id, step, min: "0", value: String(v) }) as HTMLInputElement; i.addEventListener("change", () => { set(nv(i.value, v)); A.clips = null; }); return i; };
+  const team = el("select", { id: "autoTeam", "aria-label": "Analiz edilen takım" }, A.teams.map((t) => el("option", { value: t, text: t }))) as HTMLSelectElement;
+  team.value = o.team; team.addEventListener("change", () => { o.team = team.value; A.clips = null; });
+  const off = (p: 1 | 2) => el("span", { class: "inl" }, [num("autoOff" + p, o.offset[p], (n) => { o.offset[p] = n; }, "0.1"),
+    el("button", { type: "button", class: "sm", id: "autoSet" + p, text: "Şu an", title: "Videonun şu anki anını bu devrenin başlama anı yap", onclick: () => { o.offset[p] = Math.round(video.currentTime * 10) / 10; A.clips = null; rerender(); } })]);
+  const inc = (k: "with" | "without", t: string) => { const c = el("input", { type: "checkbox", id: "autoInc" + k }) as HTMLInputElement; c.checked = o.include[k]; c.addEventListener("change", () => { o.include[k] = c.checked; A.clips = null; }); return el("label", { class: "inl" }, [c, document.createTextNode(t)]); };
+  const rev = el("input", { type: "checkbox", id: "autoRev" }) as HTMLInputElement; rev.checked = o.zoneReverse; rev.addEventListener("change", () => { o.zoneReverse = rev.checked; A.clips = null; });
+  box.append(
+    row("Analiz edilen takım", team),
+    row("1. devre başlangıcı (video sn)", off(1)), row("2. devre başlangıcı (video sn)", off(2)),
+    el("div", { class: "inl" }, [inc("with", "Toplu oyun"), inc("without", "Topsuz oyun")]),
+    row("Ön süre (sn)", num("autoLead", o.lead, (n) => { o.lead = n; })), row("Arka süre (sn)", num("autoLag", o.lag, (n) => { o.lag = n; })),
+    row("Top kazanınca geçiş (sn)", num("autoTrans", o.transition, (n) => { o.transition = n; })), row("Birleştirme boşluğu (sn)", num("autoGap", o.mergeGap, (n) => { o.mergeGap = n; })),
+    row("Bölge sınırları (0-100)", num("autoZ1", o.zoneCuts[0], (n) => { o.zoneCuts[0] = n; }, "1"), num("autoZ2", o.zoneCuts[1], (n) => { o.zoneCuts[1] = n; }, "1")),
+    el("label", { class: "inl", title: "Varsayılan: 1. bölge kendi kale tarafı, 3. bölge hücum tarafı" }, [rev, document.createTextNode("1. bölge hücum tarafı olsun")]),
+    el("button", { type: "button", id: "autoRun", text: "Önizle", onclick: () => { o.videoDuration = video.duration || 0; A.clips = suggestClips(A.events, o); rerender(); } }),
+  );
+  if (A.clips) {
+    const c = A.clips; const z = (k: "with" | "without") => [1, 2, 3].map((n) => c.filter((x) => x.kind === k && x.zone === n).length);
+    box.append(el("p", { id: "autoSum", class: "muted", text: `${c.length} klip · toplu ${z("with").join("/")} · topsuz ${z("without").join("/")} (1/2/3. bölge)` }));
+    const list = el("ul", { class: "evlist", id: "autoList" });
+    c.slice(0, 60).forEach((x) => list.append(el("li", {}, [el("span", { text: `${fmtT(x.t0)}–${fmtT(x.t1)} ${x.kind === "with" ? "Toplu" : "Topsuz"}` }), el("em", { text: x.zone ? x.zone + ". bölge" : "?" })])));
+    box.append(list, el("button", { type: "button", id: "autoApply", text: `${c.length} klibi Kodla olayı olarak ekle`, onclick: () => {
+      const r = clipsToEvents(c, C.st); C.st.buttons = r.buttons; C.st.tagGroups = r.tagGroups; C.st.events.push(...r.events); C.st.seq += r.events.length; A.clips = null; emitCode(); toast(`${r.events.length} olay eklendi`);
+    } }));
+    if (!S.videoMode) box.append(el("p", { class: "muted", text: "Klipleri eklemek için önce videoyu yükle." }));
+  }
+  return box;
+}
+export type { AutoOptions };
