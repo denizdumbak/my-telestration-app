@@ -85,4 +85,18 @@ describe("otomatik kodlama (olay verisi)", () => {
     const d = parseMatchCsv(two); expect(d.games).toEqual(["A-B", "C-D"]);
     expect(forGame(d, "C-D").teams.sort()).toEqual(["X", "Y"]); expect(forGame(d, "A-B").events.length).toBe(2);
   });
+
+  it("şut/gol içeren tek olaylık dizi gürültü sayılıp komşuya katılmaz", () => {
+    const m = parseMatchCsv([HEAD, "m,FirstHalf,0,0,Pass,Successful,S,a,60,50", "m,FirstHalf,0,1,Pass,Successful,S,b,62,50", "m,FirstHalf,0,10,Goal,Successful,H,c,85,50", "m,FirstHalf,0,60,Pass,Successful,S,d,50,50", "m,FirstHalf,0,62,Pass,Successful,S,e,52,50"].join("\n"));
+    const sp = possessionSpells(m.events, "H", { minSpell: 3, minEvents: 2 });
+    expect(sp.map((s) => s.team)).toEqual(["S", "H", "S"]); expect(sp[1].key).toBe(true);
+  });
+  it("bölge değişince klip bölünür; kısa parça öncekine katılır; kapalıyken tek klip", () => {
+    const rows = [HEAD]; const xs = [10, 12, 15, 20, 50, 55, 52, 54, 80, 85, 82]; // S'nin x'i; H perspektifinde 100-x
+    xs.forEach((x, i) => rows.push(`m,FirstHalf,0,${i * 3},Pass,Successful,S,a,${100 - x},50`));
+    const m = parseMatchCsv(rows.join("\n")); const o = { ...defaultAutoOptions("H"), lead: 0, lag: 0, transition: 0, mergeGap: 0, minSpell: 0, minEvents: 0, include: { with: false, without: true } };
+    const c = suggestClips(m.events, o); expect(c.map((x) => x.zone)).toEqual([1, 2, 3]);
+    expect(suggestClips(m.events, { ...o, splitZones: false }).length).toBe(1);
+    expect(suggestClips(m.events, { ...o, minSegment: 20 }).length).toBe(1);
+  });
 });

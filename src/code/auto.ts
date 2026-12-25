@@ -17,6 +17,7 @@ export const PERIOD_START: Record<number, number> = { 1: 0, 2: 2700, 3: 5400, 4:
 
 /** Topa temas sayılan olay türleri (topun kimde olduğunu gösterir). */
 const TOUCH = new Set(["pass", "takeon", "balltouch", "ballrecovery", "interception", "clearance", "missedshots", "savedshot", "goal", "shotonpost", "keeperpickup", "claim", "punch", "keepersweeper", "cornerawarded", "offsidepass"]);
+const SHOT = new Set(["missedshots", "savedshot", "goal", "shotonpost"]);
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** soccerdata `read_events()` CSV'si (ya da sütun adları aynı bir tablo) okunur. Gerekli sütunlar: period, minute, second, type, team, x, y. */
@@ -93,6 +94,10 @@ export interface AutoOptions {
   /** Dizi bu süreden (sn) kısaysa ve en çok minEvents olay içeriyorsa komşuya katılır. */
   minSpell: number; minEvents: number;
   lead: number; lag: number;
+  /** true: dizi içinde top bölge değiştirdiğinde ayrı klip üret (her klip tek bölge). */
+  splitZones: boolean;
+  /** Bölge parçası bu süreden (sn) kısaysa önceki parçaya katılır. */
+  minSegment: number;
   /** Topsuz dizi top kazanılınca bu kadar sn daha uzar (geçiş). */
   transition: number;
   /** Aynı türdeki iki klip arasındaki boşluk bundan kısaysa birleşir. */
@@ -100,34 +105,34 @@ export interface AutoOptions {
   include: { with: boolean; without: boolean };
   videoDuration: number;
 }
-export const defaultAutoOptions = (team = ""): AutoOptions => ({ team, offset: { 1: 0, 2: 0 }, zoneCuts: [100 / 3, 200 / 3], zoneReverse: false, minSpell: 3, minEvents: 2, lead: 3, lag: 5, transition: 10, mergeGap: 4, include: { with: true, without: true }, videoDuration: 0 });
+export const defaultAutoOptions = (team = ""): AutoOptions => ({ team, offset: { 1: 0, 2: 0 }, zoneCuts: [100 / 3, 200 / 3], zoneReverse: false, minSpell: 3, minEvents: 2, lead: 3, lag: 5, splitZones: true, minSegment: 4, transition: 10, mergeGap: 4, include: { with: true, without: true }, videoDuration: 0 });
 
-export interface Spell { period: number; team: string; start: number; end: number; xs: number[]; n: number }   // start/end: maç saati (sn)
+export interface Spell { period: number; team: string; start: number; end: number; xs: number[]; pts: { sec: number; x: number | null }[]; n: number; key: boolean }   // start/end: maç saati (sn); key: şut/gol içerir
 
 /** Topa temas eden ardışık olaylardan topa sahip olma dizileri: takım değişince yeni dizi. */
 export function possessionSpells(evs: MatchEvent[], perspective: string, o: Pick<AutoOptions, "minSpell" | "minEvents">): Spell[] {
   const spells: Spell[] = [];
+  const join = (a: Spell, b: Spell) => { a.end = Math.max(a.end, b.end); a.n += b.n; a.xs.push(...b.xs); a.pts.push(...b.pts); a.key = a.key || b.key; };
   for (const e of evs) {
     const k = norm(e.type); if (!e.team) continue;
     // başarılı müdahale topu kazandırır; başarısız müdahale, faul ve hava mücadelesi sahipliği değiştirmez
     const touch = TOUCH.has(k) || (k === "tackle" && e.ok); if (!touch) continue;
     const xt = e.x == null ? null : e.team === perspective ? e.x : 100 - e.x;      // seçilen takımın hücum yönüne göre konum
+    const one: Spell = { period: e.period, team: e.team, start: e.sec, end: e.sec, xs: xt == null ? [] : [xt], pts: [{ sec: e.sec, x: xt }], n: 1, key: SHOT.has(k) };
     const last = spells[spells.length - 1];
-    if (last && last.team === e.team && last.period === e.period) { last.end = e.sec; last.n++; if (xt != null) last.xs.push(xt); }
-    else spells.push({ period: e.period, team: e.team, start: e.sec, end: e.sec, xs: xt == null ? [] : [xt], n: 1 });
+    if (last && last.team === e.team && last.period === e.period) join(last, one); else spells.push(one);
   }
-  // kısa gürültü dizilerini kaldır: komşular aynı takımsa birleşir, değilse öncekine katılır
+  // kısa gürültü dizilerini kaldır (şut/gol içeren dizi asla): komşular aynı takımsa birleşir
   const out: Spell[] = [];
-  const short = (s: Spell) => s.end - s.start < o.minSpell && s.n <= o.minEvents;
+  const short = (s: Spell) => !s.key && s.end - s.start < o.minSpell && s.n <= o.minEvents;
   for (let i = 0; i < spells.length; i++) {
     const s = spells[i], prev = out[out.length - 1], next = spells[i + 1];
-    if (short(s) && prev && prev.period === s.period && next && next.period === s.period && next.team === prev.team) { prev.end = Math.max(prev.end, s.end); prev.n += s.n; prev.xs.push(...s.xs); continue; }
-    if (prev && prev.team === s.team && prev.period === s.period) { prev.end = s.end; prev.n += s.n; prev.xs.push(...s.xs); continue; }
-    out.push({ ...s, xs: [...s.xs] });
+    if (short(s) && prev && prev.period === s.period && next && next.period === s.period && next.team === prev.team) { join(prev, s); continue; }
+    if (prev && prev.team === s.team && prev.period === s.period) { join(prev, s); continue; }
+    out.push({ ...s, xs: [...s.xs], pts: [...s.pts] });
   }
-  // gürültü kaldırma sonrası yan yana kalan aynı takım dizilerini birleştir
   const merged: Spell[] = [];
-  for (const s of out) { const p = merged[merged.length - 1]; if (p && p.team === s.team && p.period === s.period) { p.end = s.end; p.n += s.n; p.xs.push(...s.xs); } else merged.push(s); }
+  for (const s of out) { const p = merged[merged.length - 1]; if (p && p.team === s.team && p.period === s.period) join(p, s); else merged.push(s); }
   return merged;
 }
 
@@ -136,6 +141,28 @@ export function zoneOf(xs: number[], o: Pick<AutoOptions, "zoneCuts" | "zoneReve
   if (!xs.length) return null; const c = [0, 0, 0];
   for (const x of xs) c[x < o.zoneCuts[0] ? 0 : x < o.zoneCuts[1] ? 1 : 2]++;
   let z = c.indexOf(Math.max(...c)); if (o.zoneReverse) z = 2 - z; return z + 1;
+}
+
+/** Dizi içinde topun bölgesine göre parçalar: [başlangıç, bitiş (maç sn), bölge]. Kısa parçalar öncekine katılır. */
+export function zoneSegments(sp: Spell, o: Pick<AutoOptions, "zoneCuts" | "zoneReverse" | "splitZones" | "minSegment">): { a: number; b: number; zone: number | null }[] {
+  if (!o.splitZones) return [{ a: sp.start, b: sp.end, zone: zoneOf(sp.xs, o) }];
+  const z = (x: number) => zoneOf([x], o)!;
+  const segs: { a: number; b: number; zone: number | null }[] = [];
+  for (const p of sp.pts) {
+    if (p.x == null) continue; const zz = z(p.x); const l = segs[segs.length - 1];
+    if (l && l.zone === zz) l.b = p.sec; else segs.push({ a: p.sec, b: p.sec, zone: zz });
+  }
+  if (!segs.length) return [{ a: sp.start, b: sp.end, zone: null }];
+  // parça sınırları: her parça bir sonrakinin ilk noktasına kadar sürer, ilk parça dizi başından, son parça dizi sonuna kadar
+  segs.forEach((g, i) => { g.b = i + 1 < segs.length ? segs[i + 1].a : sp.end; }); segs[0].a = sp.start;
+  const out: typeof segs = [];
+  for (const g of segs) {
+    const l = out[out.length - 1];
+    if (l && (l.zone === g.zone || g.b - g.a < o.minSegment)) l.b = g.b; else out.push({ ...g });
+  }
+  // baştaki kısa parça sonrakine katılır
+  while (out.length > 1 && out[0].b - out[0].a < o.minSegment) { out[1].a = out[0].a; out.shift(); }
+  return out;
 }
 
 export interface AutoClip { kind: "with" | "without"; zone: number | null; t0: number; t1: number; n: number; period: number; gt: number }
@@ -151,8 +178,11 @@ export function suggestClips(evs: MatchEvent[], o: AutoOptions): AutoClip[] {
   spells.forEach((s) => {
     const kind = s.team === o.team ? "with" : "without"; if (!o.include[kind]) return;
     const ext = kind === "without" ? Math.max(o.lag, o.transition) : o.lag;
-    const a = toVideo(s.period, s.start, o.offset) - o.lead, b = toVideo(s.period, s.end, o.offset) + ext;
-    raw.push({ kind, zone: zoneOf(s.xs, o), t0: Math.max(0, a), t1: Math.min(dur, b), n: s.n, period: s.period, gt: s.start });
+    const segs = zoneSegments(s, o);
+    segs.forEach((g, i) => {
+      const a = toVideo(s.period, g.a, o.offset) - o.lead, b = toVideo(s.period, g.b, o.offset) + (i === segs.length - 1 ? ext : 0);
+      raw.push({ kind, zone: g.zone, t0: Math.max(0, a), t1: Math.min(dur, b), n: s.n, period: s.period, gt: g.a });
+    });
   });
   // aynı tür ve bölgedeki yakın klipleri birleştir
   const out: AutoClip[] = [];

@@ -44,6 +44,7 @@ export function autoView(rerender: () => void): Node {
     el("button", { type: "button", class: "sm", id: "autoSet" + p, text: "Şu an", title: "Videonun şu anki anını bu devrenin başlama anı yap", onclick: () => { o.offset[p] = Math.round(video.currentTime * 10) / 10; A.clips = null; rerender(); } })]);
   const inc = (k: "with" | "without", t: string) => { const c = el("input", { type: "checkbox", id: "autoInc" + k }) as HTMLInputElement; c.checked = o.include[k]; c.addEventListener("change", () => { o.include[k] = c.checked; A.clips = null; }); return el("label", { class: "inl" }, [c, document.createTextNode(t)]); };
   const rev = el("input", { type: "checkbox", id: "autoRev" }) as HTMLInputElement; rev.checked = o.zoneReverse; rev.addEventListener("change", () => { o.zoneReverse = rev.checked; A.clips = null; });
+  const splitChk = () => { const c = el("input", { type: "checkbox", id: "autoSplit" }) as HTMLInputElement; c.checked = o.splitZones; c.addEventListener("change", () => { o.splitZones = c.checked; A.clips = null; }); return c; };
   box.append(
     row("Analiz edilen takım", team),
     row("1. devre başlangıcı (video sn)", off(1)), row("2. devre başlangıcı (video sn)", off(2)),
@@ -52,6 +53,8 @@ export function autoView(rerender: () => void): Node {
     row("Top kazanınca geçiş (sn)", num("autoTrans", o.transition, (n) => { o.transition = n; })), row("Birleştirme boşluğu (sn)", num("autoGap", o.mergeGap, (n) => { o.mergeGap = n; })),
     row("Bölge sınırları (0-100)", num("autoZ1", o.zoneCuts[0], (n) => { o.zoneCuts[0] = n; }, "1"), num("autoZ2", o.zoneCuts[1], (n) => { o.zoneCuts[1] = n; }, "1")),
     el("label", { class: "inl", title: "Varsayılan: 1. bölge kendi kale tarafı, 3. bölge hücum tarafı" }, [rev, document.createTextNode("1. bölge hücum tarafı olsun")]),
+    el("label", { class: "inl", title: "Açıkken top bölge değiştirince yeni klip başlar; her klip tek bölgededir" }, [splitChk(), document.createTextNode("Bölge değişince klibi böl")]),
+    row("En kısa bölge parçası (sn)", num("autoSeg", o.minSegment, (n) => { o.minSegment = n; })),
     el("button", { type: "button", id: "autoRun", text: "Önizle", onclick: () => { o.videoDuration = video.duration || 0; A.clips = suggestClips(cur().events, o); rerender(); } }),
   );
   if (A.clips) {
