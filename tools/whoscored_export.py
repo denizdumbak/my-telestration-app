@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """WhoScored olay verisini soccerdata ile çekip Taktik Alan Çizici "Otomatik kodlama" bölümünün okuyacağı CSV'ye yazar.
 
-Kurulum:   pip install soccerdata
+Kurulum:   Python 3.10-3.14 (önerilen 3.13) + pip install soccerdata==2026.43.0  (venv adımları README'de)
 Kullanım:  python tools/whoscored_export.py --league "ENG-Premier League" --season 2026 --team "Hull" --out hull_olaylar.csv
            python tools/whoscored_export.py --league "ENG-Premier League" --season 2026 --match 1821234 --out mac.csv
 
@@ -18,17 +18,38 @@ Notlar:
 """
 import argparse, sys
 
+MIN_SD = (2026, 43)
+
+def check_env() -> int:
+    """Desteklenmeyen Python ya da eski soccerdata'da, yanlış kurulum önerisi yerine nedeni söyler."""
+    v = sys.version_info
+    if not ((3, 10) <= (v.major, v.minor) < (3, 15)):
+        print(f"Python {v.major}.{v.minor} desteklenmiyor: soccerdata 2026.43.0 Python 3.10-3.14 ister. Python 3.13 kur, sonra:\n"
+              "  py -3.13 -m venv .venv\n  .venv\\Scripts\\activate\n  pip install soccerdata==2026.43.0", file=sys.stderr)
+        return 2
+    try:
+        from importlib.metadata import version, PackageNotFoundError
+        raw = version("soccerdata")
+    except Exception:
+        print("soccerdata yüklü değil. Kur: pip install soccerdata==2026.43.0\n(Kurulum pandas derlemeye çalışıp hata verirse Python sürümün desteklenmiyordur; README'deki venv adımlarına bak.)", file=sys.stderr); return 2
+    try:
+        cur = tuple(int(x) for x in raw.split(".")[:2])
+    except ValueError:
+        cur = MIN_SD
+    if cur < MIN_SD:
+        print(f"soccerdata {raw} çok eski (en az 2026.43 gerekir; eski sürümlerde WhoScored okuyucusu bozuk). Python 3.10-3.14 ile: pip install -U soccerdata==2026.43.0", file=sys.stderr); return 2
+    return 0
+
 def main() -> int:
+    rc = check_env()
+    if rc: return rc
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--league", required=True); ap.add_argument("--season", required=True)
     ap.add_argument("--team", help="schedule içinde bu takımın maçları (ad kısmi eşleşir)")
     ap.add_argument("--match", type=int, action="append", help="WhoScored maç kimliği (birden çok verilebilir)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    try:
-        import soccerdata as sd
-    except ImportError:
-        print("soccerdata yüklü değil: pip install soccerdata", file=sys.stderr); return 2
+    import soccerdata as sd
     avail = sd.WhoScored.available_leagues()
     if a.league not in avail:
         print(f'"{a.league}" tanımlı değil. Kullanılabilir ligler: {", ".join(avail)}', file=sys.stderr); return 2

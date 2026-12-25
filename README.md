@@ -175,8 +175,9 @@ Aynı kod tabanı; `src/platform/electron.ts` (renderer) + `electron/` (ana sür
 Videoyu işlemez; WhoScored olay verisinden (soccerdata) seçilen takımın **toplu / topsuz oyun** klipleri ve **1./2./3. bölge** etiketi önerir. Sonuç Kodla olayı olur, olay satırlarında düzeltilir. Doğruluk verinin kalitesine bağlıdır; ilk maçta ilk 15 dakikayı elle kodlayıp karşılaştır.
 
 **Windows kurulumu (bir kez):**
-1. Python 3.10+ kur (python.org, "Add python to PATH" kutusunu işaretle) ve Google Chrome'un kurulu olduğundan emin ol.
-2. Komut satırı: `pip install soccerdata` (2026.43.0 ile lig adları ve sezon biçimi kaynaktan doğrulandı; gerçek maç çekimi denenmedi)
+1. **Python 3.13** kur (python.org, "Add python to PATH" işaretli). soccerdata 2026.43.0 Python 3.10-3.14 ister; Python 3.15 gibi daha yenisinde pip eski soccerdata'ya düşüp pandas'ı derlemeye çalışır ve hata verir. Google Chrome de kurulu olsun.
+2. Proje klasöründe temiz bir sanal ortam kur ve sürümü sabitle:
+   `py -3.13 -m venv .venv` → `.venv\Scripts\activate` → `pip install soccerdata==2026.43.0` (lig adları ve sezon biçimi bu sürümün kaynağından doğrulandı; gerçek maç çekimi denenmedi)
 3. Maçı çek: `python tools\whoscored_export.py --league "ENG-Premier League" --season 2026 --team "Hull" --out hull.csv`
    - Lig hazır listesi: ENG-Premier League, ESP-La Liga, FRA-Ligue 1, GER-Bundesliga, ITA-Serie A, INT-World Cup, INT-European Championship, INT-Women's World Cup. **ENG-Championship hazır değil.**
    - Sezon: `2026`, `2026-27`, `26-27`, `2627` hepsi 2026-27 demektir; `2025` = 2025-26.
